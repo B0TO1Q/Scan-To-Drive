@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan to Drive</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="phone">
+  <div class="top">
+    <div class="brand" id="brand">Scan to <span>Drive</span></div>
+    <div class="chip" id="stockChip"></div>
+  </div>
+  <div id="app" class="wrap"><p class="muted">Loading…</p></div>
+</div>
+
+<!-- Ask a question / Call us: on every screen -->
+<div class="dock hidden" id="dock"><div class="dock-in">
+  <button class="dockbtn" id="chatBtn" type="button">Ask a question <span class="newdot hidden" id="chatDot"></span></button>
+  <a class="dockbtn call hidden" id="callBtn" href="#">Call us</a>
+</div></div>
+<div class="sheet hidden" id="sheet" role="dialog" aria-label="Questions">
+  <div class="sheet-in">
+    <div class="sheet-top">
+      <div><b style="font-size:17px">Questions? Ask us.</b><div class="small muted">Someone inside will answer right here.</div></div>
+      <button class="back" id="chatClose" type="button" style="align-self:center">Close</button>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <form class="composer" id="chatForm">
+      <label for="chatIn" class="hidden">Your message</label>
+      <textarea id="chatIn" maxlength="500" placeholder="Type a question or a note…"></textarea>
+      <button class="cta" type="submit" style="width:auto;padding:0 18px">Send</button>
+    </form>
+  </div>
+</div>
+
+<script type="module">
+import {
+  CONFIG, auth, db, esc, money, payment, safeImg, compressImage, STAGE_MSG,
+  signInAnonymously, onAuthStateChanged,
+  doc, collection, getDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, increment, arrayUnion
+} from "./firebase.js";
+
+const app = document.getElementById("app");
+const stock = (new URLSearchParams(location.search).get("c") || "").trim();
+document.getElementById("brand").innerHTML = esc(CONFIG.dealerName) + "<br><span style=\"font-size:13px\">Scan to Drive</span>";
+document.getElementById("stockChip").textContent = stock ? "Stock " + stock : "";
+if (!stock) document.getElementById("stockChip").classList.add("hidden");
+
+let car = null;        // the vehicle
+let S = null;          // this customer's session (live from Firebase)
+let sid = null;        // session id
+let screen = "car";    // car | trade | docs | drive
+let pickedWhen = null; // drive time picked but not sent yet
+const shots = {};      // trade photos taken on this phone: label -> preview
+const SHOT_LABELS = ["Front", "Rear", "Driver side", "Dash + miles"];
+const MILES = ["Under 50k", "50–100k", "100–150k", "150k+"];
+let tradeMiles = null;
+
+function msg(html) { app.innerHTML = html; }
+
+// ---------- "type a stock number" box (for anyone who doesn't use QR codes) ----------
+function findForm(note) {
+  msg(`
+    <h1 style="font-size:26px">Find your car</h1>
+    <p class="muted" style="margin:0;line-height:1.45">Type the stock number from the sticker on the car's window.</p>
+    ${note ? `<div class="box" style="border-color:#f0b4b4;background:#fff5f5"><div>${note}</div></div>` : ""}
+    <form id="find" style="display:flex;flex-direction:column;gap:10px">
+      <label for="stockIn" class="small muted" style="font-weight:600">Stock number</label>
+      <input id="stockIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. A1234"
+        style="min-height:56px;border:1px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">
+      <button class="cta" type="submit">Show me this car</button>
+    </form>
+    <p class="small muted" style="margin:0">Have a camera? Point it at the square code on the sticker instead.</p>
+  `);
+  const input = document.getElementById("stockIn");
+  input.focus();
+  document.getElementById("find").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const typed = input.value.trim().toUpperCase().replace(/\s+/g, "");
+    if (!typed || /[\/.#$\[\]]/.test(typed)) return findForm("Please type the stock number using letters and numbers only.");
+    const snap = await getDoc(doc(db, "cars", typed)).catch(() => null);
+    if (!snap || !snap.exists() || snap.data().hidden) {
+      return findForm(`We couldn't find stock <b>${esc(typed)}</b>. Double-check the sticker, or stop inside and we'll help.`);
+    }
+    location.href = "car.html?c=" + encodeURIComponent(typed);
+  });
+}
+
+// ---------- start ----------
+if (!stock) {
+  findForm();
+} else {
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) { signInAnonymously(auth).catch(() => msg("<p>Couldn't connect. Check your signal and refresh.</p>")); return; }
+    try { await start(user.uid); }
+    catch (e) { console.error(e); msg("<p>Something went wrong. Please refresh, or ask anyone inside for help.</p>"); }
+  });
+}
+
+async function start(uid) {
+  const carSnap = await getDoc(doc(db, "cars", stock));
+  if (!carSnap.exists() || carSnap.data().hidden) {
+    findForm(`Stock <b>${esc(stock)}</b> isn't online right now. Try another number, or stop inside and we'll help.`);
+    return;
+  }
+  car = carSnap.data();
+
+  // Resume this phone's session for this car, or start a new one
+  const key = "s2d_" + stock;
+  sid = localStorage.getItem(key);
+  if (sid) {
+    try {
+      const s = await getDoc(doc(db, "sessions", sid));
+      if (!s.exists() || s.data().status !== "open") sid = null;
+    } catch { sid = null; }
+  }
+  if (!sid) {
+    const term = CONFIG.terms.includes(60) ? 60 : CONFIG.terms[0];
+    const down = CONFIG.downs[1] ?? CONFIG.downs[0];
+    const ref = await addDoc(collection(db, "sessions"), {
+      uid, stock, carTitle: title(), price: Number(car.price) || 0, status: "open",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      term, down, payment: payment((Number(car.price) || 0) - down, term),
+      claimedBy: null, claimedName: null, offer: null, offerApplied: false,
+      tradeStatus: "none", tradeMiles: null, photoCount: 0,
+      docs: { license: false, insurance: false, credit: false },
+      driveRequested: false, driveWhen: null, driveStage: 0,
+      log: [{ t: Date.now(), text: "Scanned the window QR" }]
+    });
+    sid = ref.id;
+    localStorage.setItem(key, sid);
+    updateDoc(doc(db, "cars", stock), { scans: increment(1) }).catch(() => {});
+  }
+
+  onSnapshot(doc(db, "sessions", sid), (snap) => { S = snap.data(); render(); renderChat(); });
+  document.getElementById("dock").classList.remove("hidden");
+}
+
+function title() { return [car.year, car.make, car.model, car.trim].filter(Boolean).join(" "); }
+
+// Save a change from the customer (and add a line to the dealership's activity log)
+function save(fields, logText) {
+  const data = { ...fields, updatedAt: serverTimestamp() };
+  if (logText) data.log = arrayUnion({ t: Date.now(), text: logText });
+  return updateDoc(doc(db, "sessions", sid), data);
+}
+
+function currentPayment() {
+  const credit = S.offerApplied && S.offer ? S.offer : 0;
+  return payment(S.price - S.down - credit, S.term);
+}
+
+// ---------- chat + call ----------
+const sheet = document.getElementById("sheet");
+const chatIn = document.getElementById("chatIn");
+if (CONFIG.dealerPhone) {
+  const call = document.getElementById("callBtn");
+  call.href = "tel:" + CONFIG.dealerPhone.replace(/[^0-9+]/g, "");
+  call.classList.remove("hidden");
+}
+document.getElementById("chatBtn").onclick = () => { sheet.classList.remove("hidden"); renderChat(); chatIn.focus(); };
+document.getElementById("chatClose").onclick = () => sheet.classList.add("hidden");
+sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.classList.add("hidden"); });
+
+function renderChat() {
+  if (!S) return;
+  const chat = S.chat || [];
+  const open = !sheet.classList.contains("hidden");
+  const seenKey = "s2d_seen_" + sid;
+  const lastStaff = chat.filter((m) => m.from === "staff").map((m) => m.t).pop() || 0;
+  if (open) localStorage.setItem(seenKey, String(lastStaff));
+  const seen = Number(localStorage.getItem(seenKey) || 0);
+  document.getElementById("chatDot").classList.toggle("hidden", !(lastStaff > seen));
+  if (!open) return;
+  const box = document.getElementById("msgs");
+  box.innerHTML = chat.length
+    ? chat.map((m) => m.from === "staff"
+        ? `<div class="bub them"><div class="who">${esc(m.name || "Dealership")}</div>${esc(m.text)}</div>`
+        : `<div class="bub me">${esc(m.text)}</div>`).join("")
+    : `<p class="muted" style="margin:auto;text-align:center;line-height:1.5">Ask anything: price, features, financing, hours.<br>We see your message right away.</p>`;
+  box.scrollTop = box.scrollHeight;
+}
+
+document.getElementById("chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = chatIn.value.trim().slice(0, 500);
+  if (!text || !sid) return;
+  chatIn.value = "";
+  try {
+    await updateDoc(doc(db, "sessions", sid), {
+      chat: arrayUnion({ t: Date.now(), from: "customer", text }),
+      lastMsgFrom: "customer", lastMsgAt: Date.now(), updatedAt: serverTimestamp()
+    });
+  } catch (err) { console.error(err); chatIn.value = text; alert("Message didn't send. Check your signal."); }
+});
+chatIn.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); document.getElementById("chatForm").requestSubmit(); }
+});
+
+// ---------- screens ----------
+function render() {
+  if (!S) return;
+  if (screen === "trade") return renderTrade();
+  if (screen === "docs") return renderDocs();
+  if (screen === "drive") return renderDrive();
+  renderCar();
+}
+
+function renderCar() {
+  const asIs = car.warranty === "As Is";
+  const docsDone = [S.docs.license, S.docs.insurance, S.docs.credit].filter(Boolean).length;
+  const tradeTag = S.offer ? "Offer: " + money(S.offer) : S.tradeStatus === "sent" ? "With appraiser" : "2 min";
+  const photo = safeImg(car.photo);
+  msg(`
+    ${photo ? `<img class="hero" src="${photo}" alt="${esc(title())}">` : `<div class="hero"></div>`}
+    <div>
+      <h1 style="font-size:24px">${esc(title())}</h1>
+      <div class="muted" style="font-size:13px;margin-top:4px">${car.miles ? Number(car.miles).toLocaleString("en-US") + " mi" : ""}</div>
+    </div>
+    <div class="badges">
+      <div class="badge ${asIs ? "" : "good"}">${asIs ? "Sold As Is" : "Dealer warranty"}</div>
+      <div class="badge">Buyers Guide on the window</div>
+    </div>
+
+    <div class="box">
+      <div style="display:flex;justify-content:space-between"><b class="small muted">Estimated payment</b><span class="small muted">Price ${money(S.price)}</span></div>
+      <div class="big">${money(currentPayment())}<span style="font-size:14px;font-weight:500" class="muted"> /mo</span></div>
+      ${S.offerApplied && S.offer ? `<div class="small" style="color:#0e6b3a;font-weight:600">Includes your ${money(S.offer)} trade offer</div>` : ""}
+      <b class="small muted">Term</b>
+      <div class="pills">${CONFIG.terms.map((t) => `<button class="pill ${S.term === t ? "on" : ""}" data-term="${t}">${t} mo</button>`).join("")}</div>
+      <b class="small muted">Down</b>
+      <div class="pills">${CONFIG.downs.map((d) => `<button class="pill ${S.down === d ? "on" : ""}" data-down="${d}">${money(d)}</button>`).join("")}</div>
+      <form id="ownDown" style="display:flex;gap:6px;align-items:stretch">
+        <label for="downIn" class="hidden">Your own down payment</label>
+        <div style="flex:1;min-width:0;display:flex;align-items:center;border:1px solid ${CONFIG.downs.includes(S.down) ? "var(--line)" : "var(--blue)"};border-radius:10px;padding:0 12px;min-height:44px">
+          <span class="muted" style="font-weight:600">$</span>
+          <input id="downIn" type="text" inputmode="numeric" placeholder="Your own amount"
+            value="${CONFIG.downs.includes(S.down) ? "" : esc(Number(S.down).toLocaleString("en-US"))}"
+            style="border:0;outline:0;flex:1;min-width:0;font-size:15px;font-weight:600;padding:0 6px;background:transparent">
+        </div>
+        <button class="pill" type="submit" style="flex:none">Use</button>
+      </form>
+      <div class="small muted">Estimate at ${CONFIG.apr}% APR. Not an offer of credit. Taxes and fees not included.</div>
+    </div>
+
+    ${S.claimedName ? `<div class="guide"><div style="width:40px;height:40px;border-radius:99px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(S.claimedName[0] || "")}</div>
+      <div><b style="font-size:14px">${esc(S.claimedName)} is your guide</b><div class="small muted">They'll meet you at the front door.</div></div></div>` : ""}
+
+    <button class="row" data-go="trade"><span>Value my trade</span><span class="small muted">${esc(tradeTag)}</span></button>
+    <button class="row ${docsDone === 3 ? "done" : ""}" data-go="docs"><span>Get my paperwork ready</span><span class="small">${docsDone === 3 ? "Done" : docsDone + " of 3"}</span></button>
+    ${S.driveRequested
+      ? `<div class="box"><div style="display:flex;justify-content:space-between"><b>Your test drive</b><span class="small" style="color:var(--blue);font-weight:600">${esc(S.driveWhen)}</span></div>
+          <div class="bar"><div style="width:${(S.driveStage + 1) * 20}%"></div></div>
+          <b>${esc(STAGE_MSG[S.driveStage] || "")}</b>${S.claimedName ? `<div class="small muted">${esc(S.claimedName)} is getting it ready for you.</div>` : ""}</div>`
+      : `<button class="cta" data-go="drive">I want to drive it</button>`}
+    <a href="car.html" style="text-align:center;font-weight:600;font-size:14px;padding:10px">Look at a different car</a>
+  `);
+}
+
+function renderTrade() {
+  const taken = SHOT_LABELS.filter((l) => shots[l]).length;
+  const sent = S.tradeStatus === "sent" || S.offer;
+  msg(`
+    <button class="back" data-go="car">← Back</button>
+    <h1 style="font-size:24px">Value my trade</h1>
+    ${sent ? "" : `<p class="muted" style="margin:0;line-height:1.45">Take 4 photos and pick your miles. A manager sends you a number, usually before you're done looking around.</p>
+    <div class="shots">${SHOT_LABELS.map((l) => `
+      <label class="shot ${shots[l] ? "done" : ""}">
+        ${shots[l] ? `<img src="${shots[l]}" alt="">` : ""}
+        <span>${shots[l] ? "✓ " : "+ "}${esc(l)}</span>
+        <input type="file" accept="image/*" capture="environment" data-shot="${esc(l)}">
+      </label>`).join("")}</div>
+    <b class="small muted">Miles</b>
+    <div class="pills">${MILES.map((m) => `<button class="pill ${tradeMiles === m ? "on" : ""}" data-miles="${esc(m)}">${esc(m)}</button>`).join("")}</div>
+    <button class="cta" data-act="sendTrade" ${taken < 4 || !tradeMiles ? "disabled" : ""}>Send to the appraiser</button>`}
+    ${sent && !S.offer ? `<div class="box"><b>Sent ✓</b><span class="muted">A manager is looking at your photos now. Your offer shows up right here.</span></div>` : ""}
+    ${S.offer ? `<div class="offer">
+      <b class="small" style="color:#0e6b3a">Your trade offer</b>
+      <div class="big">${money(S.offer)}</div>
+      <div class="small muted">Subject to an in-person look at the vehicle.</div>
+      <button class="cta green" data-act="applyOffer" ${S.offerApplied ? "disabled" : ""}>${S.offerApplied ? "Applied to my payment ✓" : "Apply to my payment"}</button>
+    </div>` : ""}
+  `);
+}
+
+function renderDocs() {
+  const d = S.docs;
+  msg(`
+    <button class="back" data-go="car">← Back</button>
+    <h1 style="font-size:24px">Get my paperwork ready</h1>
+    <p class="muted" style="margin:0;line-height:1.45">Knock out the slow part now. Nothing gets signed until you're inside.</p>
+    <button class="row ${d.license ? "done" : ""}" data-doc="license"><span>I have my driver's license</span><span>${d.license ? "✓" : "Tap"}</span></button>
+    <button class="row ${d.insurance ? "done" : ""}" data-doc="insurance"><span>I have my insurance card</span><span>${d.insurance ? "✓" : "Tap"}</span></button>
+    <button class="row ${d.credit ? "done" : ""}" data-act="credit"><span>Start the credit application</span><span>${d.credit ? "✓ Started" : "Open"}</span></button>
+    <div class="small muted" style="line-height:1.45">The credit application opens in the dealership's secure system. This page never sees or stores your credit information.</div>
+  `);
+}
+
+function renderDrive() {
+  msg(`
+    <button class="back" data-go="car">← Back</button>
+    <h1 style="font-size:24px">Drive this one</h1>
+    <p class="muted" style="margin:0;line-height:1.45">We'll bring it up front, gassed and warmed up. No waiting on keys.</p>
+    ${CONFIG.driveTimes.map((w) => `<button class="pill ${pickedWhen === w ? "on" : ""}" style="text-align:left;padding:0 16px;flex:none" data-when="${esc(w)}">${esc(w)}</button>`).join("")}
+    <button class="cta" data-act="requestDrive" ${pickedWhen ? "" : "disabled"}>Bring it up front</button>
+  `);
+}
+
+// ---------- taps ----------
+app.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  const ds = b.dataset;
+
+  if (ds.go) { screen = ds.go; render(); window.scrollTo(0, 0); return; }
+
+  if (ds.term || ds.down) {
+    const term = ds.term ? Number(ds.term) : S.term;
+    const down = ds.down ? Number(ds.down) : S.down;
+    const credit = S.offerApplied && S.offer ? S.offer : 0;
+    save({ term, down, payment: payment(S.price - down - credit, term) });
+    return;
+  }
+  if (ds.miles) { tradeMiles = ds.miles; render(); return; }
+  if (ds.when) { pickedWhen = ds.when; render(); return; }
+  if (ds.doc) {
+    const now = !S.docs[ds.doc];
+    save({ ["docs." + ds.doc]: now }, now ? (ds.doc === "license" ? "Has driver's license ready" : "Has insurance card ready") : null);
+    return;
+  }
+
+  if (!ds.act) return; // other buttons (like the stock number form) handle themselves
+  b.disabled = true;
+  try {
+    if (ds.act === "sendTrade") {
+      for (const l of SHOT_LABELS) {
+        await addDoc(collection(db, "sessions", sid, "photos"), { label: l, data: shots[l], at: Date.now() });
+      }
+      await save({ tradeStatus: "sent", tradeMiles, photoCount: 4 }, "Trade sent: 4 photos, " + tradeMiles + " mi");
+    }
+    if (ds.act === "applyOffer") {
+      await save({ offerApplied: true, payment: payment(S.price - S.down - S.offer, S.term) }, "Applied the " + money(S.offer) + " trade offer");
+    }
+    if (ds.act === "credit") {
+      window.open(CONFIG.creditAppUrl, "_blank", "noopener");
+      await save({ "docs.credit": true }, "Started the credit app (store's secure system)");
+    }
+    if (ds.act === "requestDrive") {
+      await save({ driveRequested: true, driveWhen: pickedWhen, driveRequestedAt: Date.now() }, "DRIVE REQUEST: " + pickedWhen);
+      updateDoc(doc(db, "cars", stock), { drives: increment(1) }).catch(() => {});
+      screen = "car"; render();
+    }
+  } catch (err) {
+    console.error(err);
+    alert("That didn't go through. Check your signal and try again.");
+    b.disabled = false;
+  }
+});
+
+// Customer types their own down payment
+app.addEventListener("submit", (e) => {
+  if (e.target.id !== "ownDown") return;
+  e.preventDefault();
+  const typed = Math.round(Number(document.getElementById("downIn").value.replace(/[^0-9.]/g, "")));
+  if (!Number.isFinite(typed) || typed < 0) return;
+  const down = Math.min(typed, S.price);
+  const credit = S.offerApplied && S.offer ? S.offer : 0;
+  save({ down, payment: payment(S.price - down - credit, S.term) });
+});
+
+// Trade photo picked
+app.addEventListener("change", async (e) => {
+  const input = e.target;
+  if (!input.dataset.shot || !input.files[0]) return;
+  try {
+    shots[input.dataset.shot] = await compressImage(input.files[0]);
+    render();
+  } catch { alert("Couldn't use that photo. Try again."); }
+});
+</script>
+</body>
+</html>

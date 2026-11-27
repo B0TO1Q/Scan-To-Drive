@@ -1,0 +1,57 @@
+rules_version = '2';
+// Scan to Drive security rules. Paste into Firebase > Firestore > Rules > Publish.
+//  - Customers (anonymous) can only see and change THEIR OWN session.
+//  - Customers can never set an offer, claim, or porter stage themselves.
+//  - Only emails listed in the "staff" collection can use the console.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isStaff() {
+      return signedIn() && request.auth.token.email != null &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.token.email.lower()));
+    }
+    function ownsSession(sid) {
+      return signedIn() &&
+        get(/databases/$(database)/documents/sessions/$(sid)).data.uid == request.auth.uid;
+    }
+
+    // Staff list: add people by hand in the Firebase console (doc ID = their email, lowercase)
+    match /staff/{email} {
+      allow read: if signedIn() && request.auth.token.email != null && request.auth.token.email.lower() == email;
+      allow write: if false;
+    }
+
+    // Cars: anyone can view a car page; only staff edit. Customers may only bump the counters.
+    match /cars/{stock} {
+      allow read: if true;
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scans', 'drives']));
+    }
+
+    // Shopper sessions
+    match /sessions/{sid} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.offer == null
+        && request.resource.data.claimedBy == null
+        && request.resource.data.driveStage == 0;
+      allow read: if isStaff() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update: if isStaff() || (signedIn() && resource.data.uid == request.auth.uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+          ['uid', 'stock', 'price', 'status', 'offer', 'offerAt', 'claimedBy', 'claimedName', 'claimedAt', 'driveStage']));
+      allow delete: if isStaff();
+
+      // Trade photos (small, compressed)
+      match /photos/{pid} {
+        allow create: if ownsSession(sid)
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 600000;
+        allow read: if isStaff() || ownsSession(sid);
+        allow delete: if isStaff();
+      }
+    }
+  }
+}

@@ -1,0 +1,100 @@
+# Scan to Drive
+
+A QR code on every car. Customers scan it to see the car, pick a payment, send trade photos, get their paperwork ready and request a test drive. Everything shows up live on the **Floor Console** for sales, the used car manager and F&I.
+
+There's no build step, no server and no code to compile. The backend is Firebase on its free plan.
+
+| File | What it is |
+|---|---|
+| `config.js` | **The only file you edit.** Dealer name, APR for estimates, credit app link, Firebase settings |
+| `car.html` | Customer page. Opens from the QR code, or customers type a stock number |
+| `console.html` | Staff console: Live, Test drives, Cars & QR codes |
+| `firestore.rules` | Security rules you paste into Firebase |
+| `firebase.js`, `style.css` | Shared code and colors |
+| `index.html` | The site's home page opens the "type your stock number" box |
+
+---
+
+## One-time setup (about 20 minutes)
+
+### 1. Create the Firebase project
+1. Go to **console.firebase.google.com** and click **Create a project**. Name it something like `shakers-scan-to-drive`. You can skip Google Analytics.
+2. On the project home page, click the **Web** icon `</>`, name the app, and click **Register**.
+3. Copy the `apiKey`, `authDomain`, `projectId` and `appId` it shows into the `firebase:` section of `config.js`.
+
+### 2. Turn on sign-in
+**Build → Authentication → Get started → Sign-in method**, then enable:
+- **Anonymous** (customers, so they never have to make an account)
+- **Email/Password** (staff)
+
+Then go to the **Users** tab → **Add user** and add each staff member's email and a password.
+
+### 3. Create the database and lock it down
+1. **Build → Firestore Database → Create database** (production mode, nearest US region).
+2. Open the **Rules** tab, delete what's there, paste the whole `firestore.rules` file and click **Publish**.
+
+### 4. Put staff on the staff list
+In Firestore → **Start collection** → name it `staff`. Add one document per person:
+- **Document ID:** their email, **all lowercase**
+- Field `name` (string), for example `George`
+- Field `role` (string), for example `Sales`, `Used Car Manager`, `F&I`, `Manager`
+
+Only people on this list can open the console.
+
+### 5. Put it online (GitHub Pages)
+1. Create a new GitHub repo, for example `Scan-to-Drive`, and upload all these files.
+2. In the repo, go to **Settings → Pages**, set Source to **Deploy from branch** and branch to `main` / root, then **Save**.
+3. Your site is at `https://<your-username>.github.io/Scan-to-Drive/`. That address is the customer page with the stock number box. Staff use `.../Scan-to-Drive/console.html` (bookmark it).
+4. Back in Firebase, go to **Authentication → Settings → Authorized domains → Add domain** and enter `<your-username>.github.io`.
+
+### 6. Add the credit app link and phone number
+Put the store's existing credit application link in `creditAppUrl` and the sales line in `dealerPhone` in `config.js`. Set `dealerPhone` to `""` to hide the Call button.
+
+---
+
+## Everyday use
+
+**Adding cars:** Console → **Cars & QR codes** → fill in the form → **Save car**. Warranty fills itself in from the year (2020 and newer is dealer warranty, older is As Is). You can change it per car. Add the website photo you already shot.
+
+**QR stickers:** click **QR** on a car (or **Print all QR stickers**) and print. Stick each one next to the Buyers Guide, **never over it**.
+
+**No QR? No problem.** Every sticker also prints the website address and a big stock number. Customers who don't use QR codes go to the address, type the stock number, and get the same page. There's also a "Look at a different car" link at the bottom of every car page.
+
+**When a customer scans:**
+| Customer does | Who handles it on the console |
+|---|---|
+| Scans, sees the car and payment | **Live** tab: a new card pops up |
+| — | **Sales:** tap *Claim this shopper*. The customer sees your name |
+| Sends 4 trade photos + miles | **Used car manager:** *Show trade photos* → type a number → *Send offer* |
+| Applies the offer to the payment | Payment updates on the card |
+| Checks off license and insurance, opens the credit app | Checklist fills in |
+| Taps *I want to drive it* | **Test drives** tab beeps. **Their sales rep** gets the car and taps *Done: …* for each step. The customer's phone updates live. If nobody has claimed the shopper yet, any rep can tap *I'll take this one* |
+| Asks a question in chat | Whoever's free replies from their card on the **Live** tab |
+| Walks in | Open their card and work the deal |
+
+**Questions and live chat:** every customer screen has an **Ask a question** button and a **Call us** button at the bottom. Questions show up on that shopper's card in the **Live** tab with a red *NEW · needs a reply* tag and a beep. Type a reply and press Enter. The customer sees it instantly with your name, and their chat button gets a red dot if the chat is closed.
+
+When they buy or leave, tap **Close**. Cards also drop off on their own after 24 hours without activity.
+
+Tips:
+- Sales reps keep the console open on their phones. Your own test drives are outlined in blue and listed first. Put the **Live** tab on a showroom screen.
+- **Hide** a car when it's sold. Its QR then says "stop inside".
+- Check the **Scans vs. Drives** columns: lots of scans and no drives usually means a price or photo problem.
+
+---
+
+## Built to stay safe
+- **No credit data, license photos or insurance photos are collected.** Customers only confirm they have them, and credit goes to the store's own secure application. That keeps this tool out of most of the FTC Safeguards Rule's scope. Still have management or IT sign off before going live.
+- Customers can only see their own session. They can't change offers, claims or test drive steps (enforced in `firestore.rules`).
+- Payments are always labeled "estimate, not an offer of credit." Trade offers say "subject to an in-person look."
+- Nothing is signed on the phone. The deal closes at the desk.
+
+## Later (not in this version)
+- Link the **lot map** so the test drive ticket shows the exact spot (the optional "Spot" field is the placeholder for now)
+- Pull inventory and prices from **vAuto** instead of typing them in
+- Push finished leads into **VinSolutions**
+
+## Changing things
+- **Colors:** the top of `style.css`
+- **Payment choices, APR, drive times, dealer name:** `config.js`
+- **Test drive steps:** `STAGES` and `STAGE_MSG` at the bottom of `firebase.js`

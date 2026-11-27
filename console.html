@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan to Drive · Floor Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+</head>
+<body class="console">
+
+<!-- Sign in -->
+<div id="login" class="login hidden">
+  <h1>Floor Console</h1>
+  <p class="cmuted">Staff sign in</p>
+  <label class="field">Email<input id="email" type="email" autocomplete="username"></label>
+  <label class="field">Password<input id="pw" type="password" autocomplete="current-password"></label>
+  <button class="btn" id="signin">Sign in</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<!-- Console -->
+<div id="main" class="hidden">
+  <div class="ctop">
+    <h2 id="title">Floor Console</h2>
+    <div class="tabs">
+      <button class="tab on" data-tab="live">Live <span id="nLive"></span></button>
+      <button class="tab" data-tab="porter">Test drives <span id="nPorter"></span></button>
+      <button class="tab" data-tab="cars">Cars &amp; QR codes</button>
+    </div>
+    <div class="btns"><span class="cmuted" id="who"></span><button class="btn ghost" id="signout">Sign out</button></div>
+  </div>
+  <div class="cwrap">
+    <section id="tab-live"><div class="grid" id="liveList"></div></section>
+    <section id="tab-porter" class="hidden"><div class="grid" id="porterList"></div></section>
+    <section id="tab-cars" class="hidden">
+      <div class="card" style="margin-bottom:16px">
+        <h3 id="carFormTitle">Add a car</h3>
+        <div class="form">
+          <label class="field">Stock #<input id="f-stock"></label>
+          <label class="field">Year<input id="f-year" type="number" inputmode="numeric"></label>
+          <label class="field">Make<input id="f-make" value="Ford"></label>
+          <label class="field">Model<input id="f-model"></label>
+          <label class="field">Trim<input id="f-trim"></label>
+          <label class="field">Miles<input id="f-miles" type="number" inputmode="numeric"></label>
+          <label class="field">Price<input id="f-price" type="number" inputmode="numeric"></label>
+          <label class="field">Warranty<select id="f-warranty"><option>Dealer warranty</option><option>As Is</option></select></label>
+          <label class="field">Spot on the lot (optional)<input id="f-spot" placeholder="e.g. Zone 14"></label>
+          <label class="field">Photo<input id="f-photo" type="file" accept="image/*"></label>
+        </div>
+        <div class="btns">
+          <button class="btn" id="saveCar">Save car</button>
+          <button class="btn ghost hidden" id="cancelEdit">Cancel edit</button>
+          <span class="cmuted" id="carMsg"></span>
+        </div>
+      </div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3>Cars online</h3>
+          <button class="btn amber" id="printAll">Print all QR stickers</button>
+        </div>
+        <p class="cmuted" style="margin:0">Scans vs. drives: a car with lots of scans and no drives usually has a price or photo problem.</p>
+        <div class="scroll"><table>
+          <thead><tr><th>Stock</th><th>Vehicle</th><th>Price</th><th>Scans</th><th>Drives</th><th>Status</th><th></th></tr></thead>
+          <tbody id="carRows"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script type="module">
+import {
+  CONFIG, auth, db, esc, money, safeImg, compressImage, timeAgo, clock, STAGES,
+  signInWithEmailAndPassword, signOut, onAuthStateChanged,
+  doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, orderBy, limit,
+  serverTimestamp, arrayUnion
+} from "./firebase.js";
+
+const $ = (id) => document.getElementById(id);
+let me = null;               // { email, name, role }
+let sessions = [];           // live customer sessions
+let cars = {};               // stock -> car
+let editing = null;          // stock being edited
+let unsubs = [];
+const seenDrives = new Set();
+const lastMsgSeen = {};       // sid -> last message time we've beeped for
+let firstLoad = true;
+const openPhotos = {};       // sid -> [photos]
+
+$("title").textContent = CONFIG.dealerName + " · Floor";
+
+// ---------- sign in ----------
+onAuthStateChanged(auth, async (user) => {
+  unsubs.forEach((u) => u()); unsubs = [];
+  if (!user || user.isAnonymous) { show("login"); return; }
+  const email = (user.email || "").toLowerCase();
+  const staff = await getDoc(doc(db, "staff", email)).catch(() => null);
+  if (!staff || !staff.exists()) {
+    $("loginErr").textContent = "This email isn't on the staff list yet. Ask your manager to add it.";
+    await signOut(auth); return;
+  }
+  me = { email, ...staff.data() };
+  $("who").textContent = (me.name || email) + (me.role ? " · " + me.role : "");
+  show("main");
+  listen();
+});
+$("signin").onclick = async () => {
+  $("loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pw").value); }
+  catch { $("loginErr").textContent = "Wrong email or password."; }
+};
+$("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("signin").click(); });
+$("signout").onclick = () => signOut(auth);
+function show(which) { $("login").classList.toggle("hidden", which !== "login"); $("main").classList.toggle("hidden", which !== "main"); }
+
+// ---------- tabs ----------
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === t));
+  ["live", "porter", "cars"].forEach((n) => $("tab-" + n).classList.toggle("hidden", n !== t.dataset.tab));
+});
+
+// ---------- live data ----------
+function listen() {
+  unsubs.push(onSnapshot(query(collection(db, "sessions"), orderBy("updatedAt", "desc"), limit(80)), (snap) => {
+    const dayAgo = Date.now() - 24 * 3600 * 1000;
+    sessions = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+      .filter((s) => s.status === "open" && (!s.updatedAt || s.updatedAt.toMillis() > dayAgo));
+    // Beep when a new test drive is requested
+    sessions.filter((s) => s.driveRequested).forEach((s) => {
+      if (!seenDrives.has(s.id)) { seenDrives.add(s.id); if (!firstLoad) beep(); }
+    });
+    // Beep on a new customer message
+    sessions.forEach((s) => {
+      if (s.lastMsgFrom === "customer" && s.lastMsgAt && lastMsgSeen[s.id] !== s.lastMsgAt) {
+        if (!firstLoad) beep();
+      }
+      lastMsgSeen[s.id] = s.lastMsgAt;
+    });
+    firstLoad = false;
+    renderLive(); renderPorter();
+  }));
+  unsubs.push(onSnapshot(collection(db, "cars"), (snap) => {
+    cars = {}; snap.docs.forEach((d) => cars[d.id] = d.data());
+    renderCars(); renderPorter();
+  }));
+}
+
+function staffSave(id, fields, logText) {
+  const data = { ...fields, updatedAt: serverTimestamp() };
+  if (logText) data.log = arrayUnion({ t: Date.now(), text: logText, by: me.name || me.email });
+  return updateDoc(doc(db, "sessions", id), data);
+}
+
+function checks(s) {
+  return [
+    ["Salesperson assigned", !!s.claimedBy],
+    ["Trade photos + miles", s.tradeStatus === "sent"],
+    ["Trade offer sent", !!s.offer],
+    ["License ready", s.docs?.license],
+    ["Insurance ready", s.docs?.insurance],
+    ["Credit app started", s.docs?.credit],
+    ["Test drive out front", s.driveStage >= 4]
+  ];
+}
+
+// ---------- LIVE tab ----------
+function renderLive() {
+  const waiting = sessions.filter((s) => s.lastMsgFrom === "customer").length;
+  $("nLive").textContent = (sessions.length ? "(" + sessions.length + ")" : "") + (waiting ? " · " + waiting + " msg" : "");
+  if (!sessions.length) { $("liveList").innerHTML = `<div class="card"><h3>No shoppers right now</h3><p class="cmuted" style="margin:0">When someone scans a window QR, they show up here instantly.</p></div>`; return; }
+  // Keep whatever a manager is typing in an offer box when the screen refreshes
+  const typing = {};
+  document.querySelectorAll('[id^="offer-"], [id^="msg-"]').forEach((i) => { if (i.value) typing[i.id] = i.value; });
+  const focused = document.activeElement?.id;
+  $("liveList").innerHTML = sessions.map((s) => {
+    const c = checks(s), done = c.filter((x) => x[1]).length;
+    const log = (s.log || []).slice(-5).reverse();
+    const photos = openPhotos[s.id];
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <h3>${esc(s.carTitle)}</h3><span class="live">LIVE</span>
+      </div>
+      <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}</div>
+      <div class="cmuted">Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
+      ${s.claimedBy
+        ? `<div class="cmuted">Guide: <b style="color:var(--dark-text)">${esc(s.claimedName)}</b></div>`
+        : `<button class="btn" data-claim="${esc(s.id)}">Claim this shopper</button>`}
+
+      <div class="bar"><div style="width:${Math.round(done / c.length * 100)}%"></div></div>
+      ${c.map((x) => `<div class="check"><span>${esc(x[0])}</span><span class="${x[1] ? "ok" : "wait"}">${x[1] ? "Done" : "Waiting"}</span></div>`).join("")}
+
+      ${s.tradeStatus === "sent" ? `
+        <div style="border-top:1px solid #263240;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+          <b>Trade · ${esc(s.tradeMiles)} mi</b>
+          ${photos ? `<div class="thumbs">${photos.map((p) => `<img src="${safeImg(p.data)}" alt="${esc(p.label)}" title="${esc(p.label)}">`).join("")}</div>`
+                   : `<button class="btn ghost" data-photos="${esc(s.id)}">Show trade photos</button>`}
+          <div class="btns" style="align-items:end">
+            <label class="field" style="flex:1">Offer amount<input type="number" inputmode="numeric" id="offer-${esc(s.id)}" value="${s.offer ? esc(s.offer) : ""}"></label>
+            <button class="btn" data-offer="${esc(s.id)}">${s.offer ? "Update offer" : "Send offer"}</button>
+          </div>
+        </div>` : ""}
+
+      ${s.driveRequested ? `<div class="cmuted">Test drive: <b style="color:var(--amber)">${esc(s.driveWhen)}</b> · ${esc(STAGES[s.driveStage])}</div>` : ""}
+
+      <div style="border-top:1px solid #263240;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><b>Messages</b>${s.lastMsgFrom === "customer" ? '<span class="newmsg">NEW · needs a reply</span>' : ""}</div>
+        ${(s.chat || []).length
+          ? `<div class="cmsgs">${s.chat.slice(-8).map((m) => `<div class="cbub ${m.from === "staff" ? "staff" : "cust"}">${m.from === "staff" ? "<b>" + esc(m.name || "Staff") + ":</b> " : ""}${esc(m.text)}</div>`).join("")}</div>`
+          : '<div class="cmuted">No questions yet.</div>'}
+        <div class="btns" style="align-items:end">
+          <label class="field" style="flex:1">Reply<input id="msg-${esc(s.id)}" maxlength="500" placeholder="Type a reply…"></label>
+          <button class="btn" data-reply="${esc(s.id)}">Send</button>
+        </div>
+      </div>
+
+      <div class="log">${log.map((l) => `<div>${esc(clock(l.t))} · ${esc(l.text)}${l.by ? " (" + esc(l.by) + ")" : ""}</div>`).join("")}</div>
+      <button class="btn ghost" data-close="${esc(s.id)}">Close (sold, left, or done)</button>
+    </div>`;
+  }).join("");
+  Object.entries(typing).forEach(([id, v]) => { const i = $(id); if (i) i.value = v; });
+  if (focused && $(focused)) $(focused).focus();
+}
+
+// ---------- TEST DRIVES tab (the shopper's sales rep gets the car) ----------
+function renderPorter() {
+  const list = sessions.filter((s) => s.driveRequested && s.driveStage < 4)
+    .sort((a, b) => ((b.claimedBy === me.email) - (a.claimedBy === me.email)) || ((a.driveRequestedAt || 0) - (b.driveRequestedAt || 0)));
+  $("nPorter").textContent = list.length ? "(" + list.length + ")" : "";
+  if (!list.length) { $("porterList").innerHTML = `<div class="card"><h3>No test drives requested</h3><p class="cmuted" style="margin:0">When a shopper taps "I want to drive it," it lands here with a beep for their sales rep.</p></div>`; return; }
+  $("porterList").innerHTML = list.map((s) => {
+    const spot = cars[s.stock]?.spot;
+    const mine = s.claimedBy === me.email;
+    return `<div class="card ticket" style="${mine ? "outline:2px solid #5b8cff" : ""}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div class="stock">${esc(s.stock)} → Front</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
+      </div>
+      <div class="cmuted">${esc(s.carTitle)}${spot ? " · Spot: " + esc(spot) : ""} · requested ${esc(timeAgo(s.driveRequestedAt))}</div>
+      <div class="cmuted">Sales rep: ${s.claimedBy ? `<b style="color:var(--dark-text)">${esc(s.claimedName)}${mine ? " (you)" : ""}</b>` : '<b style="color:var(--amber)">Nobody yet</b>'}</div>
+      ${STAGES.map((name, i) => `<div class="stage"><div class="dot ${i <= s.driveStage ? "on" : ""}"></div><span style="color:${i <= s.driveStage ? "var(--dark-text)" : "#7c8794"}">${esc(name)}</span></div>`).join("")}
+      ${s.claimedBy
+        ? `<button class="btn amber" style="min-height:56px;font-size:16px" data-next="${esc(s.id)}">Done: ${esc(STAGES[s.driveStage + 1])}</button>`
+        : `<button class="btn" style="min-height:56px;font-size:16px" data-claim="${esc(s.id)}">I'll take this one</button>`}
+    </div>`;
+  }).join("");
+}
+
+// ---------- buttons on Live + Test drives ----------
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  const d = b.dataset;
+  const s = sessions.find((x) => x.id === (d.claim || d.offer || d.close || d.next || d.photos || d.reply));
+  if (!s) return;
+  b.disabled = true;
+  try {
+    if (d.claim) await staffSave(s.id, { claimedBy: me.email, claimedName: me.name || me.email, claimedAt: Date.now() }, "Claimed by " + (me.name || me.email));
+    if (d.reply) {
+      const box = $("msg-" + s.id), text = box.value.trim().slice(0, 500);
+      if (!text) { b.disabled = false; return; }
+      await staffSave(s.id, {
+        chat: arrayUnion({ t: Date.now(), from: "staff", name: me.name || "Staff", text }),
+        lastMsgFrom: "staff", lastMsgAt: Date.now()
+      });
+      box.value = "";
+    }
+    if (d.offer) {
+      const amt = Math.round(Number($("offer-" + s.id).value));
+      if (!amt || amt < 0) { alert("Enter an offer amount."); b.disabled = false; return; }
+      await staffSave(s.id, { offer: amt, offerAt: Date.now(), offerApplied: false }, "Trade offer sent: " + money(amt));
+    }
+    if (d.next) {
+      const n = Math.min(4, s.driveStage + 1);
+      await staffSave(s.id, { driveStage: n }, "Test drive: " + STAGES[n]);
+    }
+    if (d.close && confirm("Close this shopper? They'll drop off the console.")) await staffSave(s.id, { status: "closed" }, "Closed");
+    if (d.photos) {
+      const snap = await getDocs(collection(db, "sessions", s.id, "photos"));
+      openPhotos[s.id] = snap.docs.map((x) => x.data());
+      renderLive();
+    }
+  } catch (err) { console.error(err); alert("That didn't save. Check the connection."); }
+  b.disabled = false;
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id?.startsWith("msg-")) {
+    document.querySelector(`[data-reply="${CSS.escape(e.target.id.slice(4))}"]`)?.click();
+  }
+});
+
+// ---------- CARS tab ----------
+const F = (k) => $("f-" + k);
+F("year").addEventListener("input", () => {
+  const y = Number(F("year").value);
+  if (y > 1900) F("warranty").value = y >= CONFIG.warrantyFromYear ? "Dealer warranty" : "As Is";
+});
+
+$("saveCar").onclick = async () => {
+  const stock = F("stock").value.trim().toUpperCase();
+  if (!stock || /[\/.#$\[\]]/.test(stock)) { $("carMsg").textContent = "Enter a stock number (letters and numbers only)."; return; }
+  $("saveCar").disabled = true; $("carMsg").textContent = "Saving…";
+  try {
+    const data = {
+      stock, year: Number(F("year").value) || null, make: F("make").value.trim(), model: F("model").value.trim(),
+      trim: F("trim").value.trim(), miles: Number(F("miles").value) || null, price: Number(F("price").value) || 0,
+      warranty: F("warranty").value, spot: F("spot").value.trim(), hidden: false, updatedAt: Date.now()
+    };
+    if (F("photo").files[0]) data.photo = await compressImage(F("photo").files[0], 1200, 0.7);
+    if (editing && editing !== stock) { $("carMsg").textContent = "Stock # can't change while editing. Add it as a new car."; $("saveCar").disabled = false; return; }
+    await setDoc(doc(db, "cars", stock), data, { merge: true });
+    $("carMsg").textContent = "Saved " + stock + ". Print its QR from the list below.";
+    clearForm();
+  } catch (err) { console.error(err); $("carMsg").textContent = "Didn't save. Check the connection."; }
+  $("saveCar").disabled = false;
+};
+$("cancelEdit").onclick = clearForm;
+function clearForm() {
+  editing = null;
+  ["stock", "year", "model", "trim", "miles", "price", "spot"].forEach((k) => F(k).value = "");
+  F("photo").value = ""; F("stock").disabled = false;
+  $("carFormTitle").textContent = "Add a car"; $("cancelEdit").classList.add("hidden");
+}
+
+function renderCars() {
+  const list = Object.values(cars).sort((a, b) => String(a.stock).localeCompare(String(b.stock)));
+  $("carRows").innerHTML = list.length ? list.map((c) => `<tr>
+    <td><b>${esc(c.stock)}</b></td>
+    <td>${esc([c.year, c.make, c.model, c.trim].filter(Boolean).join(" "))}${c.photo ? "" : ' <span class="cmuted">· no photo</span>'}</td>
+    <td>${money(c.price)}</td><td>${esc(c.scans || 0)}</td><td>${esc(c.drives || 0)}</td>
+    <td>${c.hidden ? '<span class="wait">Hidden</span>' : '<span class="ok">Online</span>'}</td>
+    <td><div class="btns" style="flex-wrap:nowrap">
+      <button class="btn amber" data-qr="${esc(c.stock)}">QR</button>
+      <button class="btn ghost" data-edit="${esc(c.stock)}">Edit</button>
+      <button class="btn ghost" data-hide="${esc(c.stock)}">${c.hidden ? "Show" : "Hide"}</button>
+    </div></td></tr>`).join("")
+    : `<tr><td colspan="7" class="cmuted">No cars yet. Add one above.</td></tr>`;
+}
+
+$("carRows").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.qr) printQR([cars[d.qr]]);
+  if (d.edit) {
+    const c = cars[d.edit]; editing = c.stock;
+    ["stock", "year", "make", "model", "trim", "miles", "price", "spot"].forEach((k) => F(k).value = c[k] ?? "");
+    F("warranty").value = c.warranty || "Dealer warranty"; F("stock").disabled = true;
+    $("carFormTitle").textContent = "Edit " + c.stock; $("cancelEdit").classList.remove("hidden");
+    window.scrollTo(0, 0);
+  }
+  if (d.hide) await updateDoc(doc(db, "cars", d.hide), { hidden: !cars[d.hide].hidden });
+});
+$("printAll").onclick = () => printQR(Object.values(cars).filter((c) => !c.hidden));
+
+// QR stickers: one per car, printed and placed next to the Buyers Guide
+function printQR(list) {
+  if (!list.length) return alert("No cars to print.");
+  // Short address customers can type instead of scanning (the site's home page opens the stock number box)
+  const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const stickers = list.map((c) => {
+    const url = new URL("car.html?c=" + encodeURIComponent(c.stock), location.href).href;
+    const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+    return `<div class="s">
+      <div class="h">Scan to drive this car</div>
+      ${qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}
+      <div class="t">${esc([c.year, c.model].filter(Boolean).join(" "))}</div>
+      <div class="k">Trade value · paperwork · test drive</div>
+      <div class="n">No camera? Go to<br><b>${esc(home)}</b><br>and type stock number</div>
+      <div class="sn">${esc(c.stock)}</div>
+    </div>`;
+  }).join("");
+  const w = window.open("", "_blank");
+  w.document.write(`<!doctype html><html><head><title>QR stickers</title><style>
+    body{font-family:Inter,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in}
+    .s{width:3in;border:2px solid #12161c;border-radius:14px;padding:.2in;text-align:center;break-inside:avoid}
+    .s svg{width:2.2in;height:2.2in;margin:8px auto;display:block}
+    .h{font-weight:800;font-size:17px}.t{font-weight:700;font-size:14px}.k{font-size:11px;color:#4a5361;margin-top:2px}
+    .n{font-size:11px;color:#12161c;margin-top:10px;padding-top:8px;border-top:1px solid #d5dae0;line-height:1.4;word-break:break-all}
+    .sn{font-size:26px;font-weight:800;letter-spacing:.06em;margin-top:2px}
+  </style></head><body>${stickers}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+}
+
+// Short beep for new drive requests
+function beep() {
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; o.connect(g); g.connect(a.destination);
+    g.gain.setValueAtTime(0.2, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.6);
+    o.start(); o.stop(a.currentTime + 0.6);
+  } catch {}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+// ============================================================
+//  SCAN TO DRIVE — SETTINGS
+//  This is the only file you need to edit.
+// ============================================================
+
+export const CONFIG = {
+  // Shown at the top of every page
+  dealerName: "Shaker's Family Ford",
+
+  // Used ONLY for the payment estimate on the customer page.
+  // It is always labeled "estimate, not an offer of credit".
+  apr: 6.9,
+
+  // Payment choices the customer can tap
+  terms: [48, 60, 72],
+  downs: [0, 2000, 4000, 6000],
+
+  // Link to the store's EXISTING secure credit application.
+  // Scan to Drive never collects or stores credit information.
+  creditAppUrl: "https://PASTE-YOUR-CREDIT-APP-LINK-HERE",
+
+  // "Call us" button on every customer screen. Leave "" to hide it.
+  dealerPhone: "+1-860-000-0000",
+
+  // Test drive time choices
+  driveTimes: ["Right now, I'm on the lot", "In 30 minutes", "Tomorrow morning"],
+
+  // Store warranty rule: this model year and newer = dealer warranty,
+  // older = As Is. (Pre-fills the "Add car" form; you can change it per car.)
+  warrantyFromYear: 2020,
+
+  // Paste your Firebase web app settings here (README step 1).
+  // These are safe to be public; the security comes from firestore.rules.
+  firebase: {
+    apiKey: "PASTE",
+    authDomain: "PASTE.firebaseapp.com",
+    projectId: "PASTE",
+    appId: "PASTE"
+  }
+};
