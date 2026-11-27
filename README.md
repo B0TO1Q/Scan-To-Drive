@@ -10,7 +10,9 @@ There's no build step, no server and no code to compile. The backend is Firebase
 | `car.html` | Customer page. Opens from the QR code, or customers type a stock number |
 | `console.html` | Staff console: Live, Test drives, Cars & QR codes |
 | `firestore.rules` | Security rules you paste into Firebase |
-| `firebase.js`, `style.css` | Shared code and colors |
+| `firebase.js`, `helpers.js`, `style.css` | Shared code and colors |
+| `demo.js` | Demo mode: sample cars + pretend shoppers |
+| `local.js` | Offline demo (works without Firebase, one device) |
 | `index.html` | The site's home page opens the "type your stock number" box |
 
 ---
@@ -84,6 +86,17 @@ Tips:
 - Check the **Scans vs. Drives** columns: lots of scans and no drives usually means a price or photo problem.
 
 ---
+
+## Demo mode (for showing it off)
+
+**Demo mode switch:** in the console, tap **Demo mode: Off** (top right) to turn it on. It adds 4 sample cars (stock D101–D104, with drawn placeholder photos) and starts **pretend shoppers** who scan, change their payment, send trade photos, ask questions in chat, get paperwork ready and request test drives, about one step every 10 seconds, with a new shopper every 2 minutes. Everything it makes is tagged **DEMO**. Claim them, send offers, reply to chats and run their test drives like they're real.
+- The pretend shoppers only keep coming while the console that turned demo on stays open.
+- Tap **Demo mode: On**, then confirm, to turn it off. It removes every DEMO car, shopper and photo and leaves real ones alone.
+- You can also scan a demo car's QR with your own phone and play the customer at the same time.
+
+**Offline demo (no internet / no Firebase):** add `?demo=1` to either link, for example `.../console.html?demo=1` or `.../car.html?c=D101&demo=1`. It also switches on by itself if Firebase can't be reached. A yellow bar says *Offline demo*. Everything is saved only in that browser, but the console and customer page **in two tabs of the same browser** still update each other live. Demo mode turns on automatically the first time.
+
+To change the sample cars or the questions the pretend shoppers ask, edit the lists at the top of `demo.js`.
 
 ## Built to stay safe
 - **No credit data, license photos or insurance photos are collected.** Customers only confirm they have them, and credit goes to the store's own secure application. That keeps this tool out of most of the FTC Safeguards Rule's scope. Still have management or IT sign off before going live.

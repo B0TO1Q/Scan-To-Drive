@@ -48,12 +48,32 @@ setTimeout(function () {
 }, 7000);
 </script>
 <script type="module">
-import {
+// Use Firebase normally. Use the offline demo (this device only) when the link has ?demo=1,
+// when Firebase isn't set up, or when Firebase can't be reached.
+const forceLocal = new URLSearchParams(location.search).has("demo");
+let api;
+try {
+  api = forceLocal ? await import("./local.js?v=7") : await import("./firebase.js?v=7");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=7");
+} catch (e) {
+  console.warn("Firebase unavailable, using the offline demo", e);
+  api = await import("./local.js?v=7");
+}
+const {
   CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
   signInAnonymously, onAuthStateChanged,
   doc, collection, getDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, increment, arrayUnion
-} from "./firebase.js?v=6";
+} = api;
 window.__s2dReady = true;
+const withDemo = (href) => api.LOCAL ? href + (href.includes("?") ? "&" : "?") + "demo=1" : href;
+if (api.LOCAL) {
+  const bar = document.createElement("div");
+  bar.textContent = "Offline demo: works on this device only, nothing is sent to the dealership.";
+  bar.style.cssText = "position:sticky;top:0;z-index:20;background:#ffc266;color:#0f1419;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center";
+  document.body.prepend(bar);
+}
+const offlineLink = () => api.LOCAL ? "" :
+  ` <a href="${(location.pathname.split("/").pop() || "car.html") + (location.search ? location.search + "&" : "?") + "demo=1"}" style="color:inherit;text-decoration:underline">Use the offline demo instead</a>`;
 
 const app = document.getElementById("app");
 const stock = (new URLSearchParams(location.search).get("c") || "").trim();
@@ -97,7 +117,7 @@ function findForm(note) {
     if (!snap || !snap.exists() || snap.data().hidden) {
       return findForm(`We couldn't find stock <b>${esc(typed)}</b>. Double-check the sticker, or stop inside and we'll help.`);
     }
-    location.href = "car.html?c=" + encodeURIComponent(typed);
+    location.href = withDemo("car.html?c=" + encodeURIComponent(typed));
   });
 }
 
@@ -106,7 +126,7 @@ if (!stock) {
   findForm();
 } else {
   onAuthStateChanged(auth, async (user) => {
-    if (!user) { signInAnonymously(auth).catch((err) => { console.error(err); msg("<p>Couldn't connect. Check your signal and refresh.</p><p class=\"small muted\">" + esc(whyFailed(err)) + "</p>"); }); return; }
+    if (!user) { signInAnonymously(auth).catch((err) => { console.error(err); msg("<p>Couldn't connect. Check your signal and refresh.</p><p class=\"small muted\">" + esc(whyFailed(err)) + offlineLink() + "</p>"); }); return; }
     try { await start(user.uid); }
     catch (e) { console.error(e); msg("<p>Something went wrong. Please refresh, or ask anyone inside for help.</p>"); }
   });
@@ -235,6 +255,7 @@ function renderCar() {
     <div class="badges">
       <div class="badge ${asIs ? "" : "good"}">${asIs ? "Sold As Is" : "Dealer warranty"}</div>
       <div class="badge">Buyers Guide on the window</div>
+      ${car.demo ? '<div class="badge" style="background:#fff3d6;color:#7a4b00">Demo car</div>' : ""}
     </div>
 
     <div class="box">
@@ -268,7 +289,7 @@ function renderCar() {
           <div class="bar"><div style="width:${(S.driveStage + 1) * 20}%"></div></div>
           <b>${esc(STAGE_MSG[S.driveStage] || "")}</b>${S.claimedName ? `<div class="small muted">${esc(S.claimedName)} is getting it ready for you.</div>` : ""}</div>`
       : `<button class="cta" data-go="drive">I want to drive it</button>`}
-    <a href="car.html" style="text-align:center;font-weight:600;font-size:14px;padding:10px">Look at a different car</a>
+    <a href="${withDemo("car.html")}" style="text-align:center;font-weight:600;font-size:14px;padding:10px">Look at a different car</a>
   `);
 }
 

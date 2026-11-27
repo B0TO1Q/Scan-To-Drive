@@ -37,7 +37,7 @@
       <button class="tab" data-tab="porter">Test drives <span id="nPorter"></span></button>
       <button class="tab" data-tab="cars">Cars &amp; QR codes</button>
     </div>
-    <div class="btns"><span class="cmuted" id="who"></span><button class="btn ghost" id="signout">Sign out</button></div>
+    <div class="btns"><span class="cmuted" id="who"></span><button class="btn ghost" id="demoBtn">Demo mode: Off</button><button class="btn ghost" id="signout">Sign out</button></div>
   </div>
   <div class="cwrap">
     <section id="tab-live"><div class="grid" id="liveList"></div></section>
@@ -89,13 +89,33 @@ setTimeout(function () {
 }, 7000);
 </script>
 <script type="module">
-import {
+// Use Firebase normally. Use the offline demo (this device only) when the link has ?demo=1,
+// when Firebase isn't set up, or when Firebase can't be reached.
+const forceLocal = new URLSearchParams(location.search).has("demo");
+let api;
+try {
+  api = forceLocal ? await import("./local.js?v=7") : await import("./firebase.js?v=7");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=7");
+} catch (e) {
+  console.warn("Firebase unavailable, using the offline demo", e);
+  api = await import("./local.js?v=7");
+}
+const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
   signInWithEmailAndPassword, signInAnonymously, signOut, onAuthStateChanged,
   doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, orderBy, limit,
   serverTimestamp, arrayUnion
-} from "./firebase.js?v=6";
+} = api;
 window.__s2dReady = true;
+const withDemo = (href) => api.LOCAL ? href + (href.includes("?") ? "&" : "?") + "demo=1" : href;
+if (api.LOCAL) {
+  const bar = document.createElement("div");
+  bar.textContent = "Offline demo: works on this device only, nothing is sent to the dealership.";
+  bar.style.cssText = "position:sticky;top:0;z-index:20;background:#ffc266;color:#0f1419;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center";
+  document.body.prepend(bar);
+}
+const offlineLink = () => api.LOCAL ? "" :
+  ` <a href="${(location.pathname.split("/").pop() || "car.html") + (location.search ? location.search + "&" : "?") + "demo=1"}" style="color:inherit;text-decoration:underline">Use the offline demo instead</a>`;
 
 const $ = (id) => document.getElementById(id);
 let me = null;               // { email, name, role }
@@ -111,7 +131,7 @@ const openPhotos = {};       // sid -> [photos]
 $("title").textContent = CONFIG.dealerName + " · Floor";
 
 // ---------- sign in ----------
-const OPEN = !CONFIG.requireSignIn;
+const OPEN = !CONFIG.requireSignIn || api.LOCAL;
 $(OPEN ? "openLogin" : "lockedLogin").classList.remove("hidden");
 if (NOT_SET_UP) $("loginErr").textContent = whyFailed();
 
@@ -147,7 +167,7 @@ $("enter").onclick = async () => {
   try {
     if (auth.currentUser) location.reload();
     else await signInAnonymously(auth);
-  } catch (err) { console.error(err); $("loginErr").textContent = whyFailed(err); }
+  } catch (err) { console.error(err); $("loginErr").innerHTML = esc(whyFailed(err)) + offlineLink(); }
 };
 $("nameIn").value = localStorage.getItem("s2d_staff_name") || "";
 $("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("enter").click(); });
@@ -157,7 +177,7 @@ $("signin").onclick = async () => {
   catch { $("loginErr").textContent = "Wrong email or password."; }
 };
 $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("signin").click(); });
-$("signout").onclick = () => { localStorage.removeItem("s2d_staff_in"); OPEN ? location.reload() : signOut(auth); };
+$("signout").onclick = () => { if (stopSim) stopSim(); localStorage.removeItem("s2d_staff_in"); OPEN ? location.reload() : signOut(auth); };
 function show(which) { $("login").classList.toggle("hidden", which !== "login"); $("main").classList.toggle("hidden", which !== "main"); }
 
 // ---------- tabs ----------
@@ -188,7 +208,7 @@ function listen() {
   }));
   unsubs.push(onSnapshot(collection(db, "cars"), (snap) => {
     cars = {}; snap.docs.forEach((d) => cars[d.id] = d.data());
-    renderCars(); renderPorter();
+    renderCars(); renderPorter(); renderDemoBtn(); checkDemoOnStart();
   }));
 }
 
@@ -225,7 +245,7 @@ function renderLive() {
     const photos = openPhotos[s.id];
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <h3>${esc(s.carTitle)}</h3><span class="live">LIVE</span>
+        <h3>${esc(s.carTitle)}</h3><span class="live" style="${s.demo ? "background:#ffc266" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
       </div>
       <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}</div>
       <div class="cmuted">Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
@@ -279,7 +299,7 @@ function renderPorter() {
     const mine = s.claimedBy === me.email;
     return `<div class="card ticket" style="${mine ? "outline:2px solid #5b8cff" : ""}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div class="stock">${esc(s.stock)} → Front</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
+        <div class="stock">${esc(s.stock)} → Front${s.demo ? ' <span class="live" style="background:#ffc266;font-size:11px;vertical-align:middle">DEMO</span>' : ""}</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
       </div>
       <div class="cmuted">${esc(s.carTitle)}${spot ? " · Spot: " + esc(spot) : ""} · requested ${esc(timeAgo(s.driveRequestedAt))}</div>
       <div class="cmuted">Sales rep: ${s.claimedBy ? `<b style="color:var(--dark-text)">${esc(s.claimedName)}${mine ? " (you)" : ""}</b>` : '<b style="color:var(--amber)">Nobody yet</b>'}</div>
@@ -335,6 +355,52 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---------- DEMO MODE ----------
+// Adds sample cars + pretend shoppers (all tagged DEMO). Turning it off removes them all.
+let stopSim = null;
+let demoBusy = false;
+const demoOn = () => localStorage.getItem("s2d_demo") === "1" || Object.values(cars).some((c) => c.demo);
+function renderDemoBtn() {
+  $("demoBtn").textContent = demoBusy ? "Working…" : "Demo mode: " + (demoOn() ? "On" : "Off");
+  $("demoBtn").classList.toggle("amber", demoOn());
+  $("demoBtn").classList.toggle("ghost", !demoOn());
+}
+async function setDemo(on) {
+  if (demoBusy) return;
+  demoBusy = true; renderDemoBtn();
+  try {
+    const d = await import("./demo.js?v=7");
+    if (on) {
+      await d.seedDemo(api);
+      localStorage.setItem("s2d_demo", "1");
+      if (stopSim) stopSim();
+      stopSim = d.startSim(api);
+    } else {
+      if (stopSim) stopSim();
+      stopSim = null;
+      localStorage.removeItem("s2d_demo");
+      await d.clearDemo(api);
+    }
+  } catch (err) { console.error(err); alert("Demo mode didn't switch: " + whyFailed(err)); }
+  demoBusy = false; renderDemoBtn();
+}
+$("demoBtn").onclick = () => {
+  if (demoOn()) { if (confirm("Turn off Demo mode? All DEMO cars and shoppers will be removed.")) setDemo(false); }
+  else setDemo(true);
+};
+// Called once after sign-in: resume pretend shoppers, or start the demo automatically offline
+let demoChecked = false;
+async function checkDemoOnStart() {
+  if (demoChecked) return; demoChecked = true;
+  if (localStorage.getItem("s2d_demo") === "1") {
+    const d = await import("./demo.js?v=7");
+    stopSim = d.startSim(api);
+  } else if (api.LOCAL && !Object.keys(cars).length) {
+    setDemo(true);
+  }
+  renderDemoBtn();
+}
+
 // ---------- CARS tab ----------
 const F = (k) => $("f-" + k);
 F("year").addEventListener("input", () => {
@@ -371,7 +437,7 @@ function clearForm() {
 function renderCars() {
   const list = Object.values(cars).sort((a, b) => String(a.stock).localeCompare(String(b.stock)));
   $("carRows").innerHTML = list.length ? list.map((c) => `<tr>
-    <td><b>${esc(c.stock)}</b></td>
+    <td><b>${esc(c.stock)}</b>${c.demo ? ' <span class="live" style="background:#ffc266">DEMO</span>' : ""}</td>
     <td>${esc([c.year, c.make, c.model, c.trim].filter(Boolean).join(" "))}${c.photo ? "" : ' <span class="cmuted">· no photo</span>'}</td>
     <td>${money(c.price)}</td><td>${esc(c.scans || 0)}</td><td>${esc(c.drives || 0)}</td>
     <td>${c.hidden ? '<span class="wait">Hidden</span>' : '<span class="ok">Online</span>'}</td>
@@ -404,7 +470,7 @@ function printQR(list) {
   // Short address customers can type instead of scanning (the site's home page opens the stock number box)
   const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");
   const stickers = list.map((c) => {
-    const url = new URL("car.html?c=" + encodeURIComponent(c.stock), location.href).href;
+    const url = new URL(withDemo("car.html?c=" + encodeURIComponent(c.stock)), location.href).href;
     const qr = qrcode(0, "M"); qr.addData(url); qr.make();
     return `<div class="s">
       <div class="h">Scan to drive this car</div>
