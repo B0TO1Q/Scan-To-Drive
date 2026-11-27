@@ -53,11 +53,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=7") : await import("./firebase.js?v=7");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=7");
+  api = forceLocal ? await import("./local.js?v=8") : await import("./firebase.js?v=8");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=8");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=7");
+  api = await import("./local.js?v=8");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,

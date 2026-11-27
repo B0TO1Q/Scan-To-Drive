@@ -104,8 +104,14 @@ To change the sample cars or the questions the pretend shoppers ask, edit the li
 - Payments are always labeled "estimate, not an offer of credit." Trade offers say "subject to an in-person look."
 - Nothing is signed on the phone. The deal closes at the desk.
 
+## Linked to the Lot Map
+The Lot Map (`Shakers-Lot` repo, same GitHub account) uses this same Firebase project.
+- Every scanned car **lights up on the map** (yellow while someone's looking, blue when they ask to drive it).
+- The **Live** cards and **Test drives** tickets show where the car is parked, with a **Show on lot map** link.
+- `lotId` and `lotMapUrl` in `config.js` point at the map. A second lot later gets its own `lotId`.
+- **After updating, re-publish `firestore.rules`** (it now has a `lots` section). Until you do, the map says "Blocked · publish the new Firebase rules".
+
 ## Later (not in this version)
-- Link the **lot map** so the test drive ticket shows the exact spot (the optional "Spot" field is the placeholder for now)
 - Pull inventory and prices from **vAuto** instead of typing them in
 - Push finished leads into **VinSolutions**
 

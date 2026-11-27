@@ -54,7 +54,7 @@
           <label class="field">Miles<input id="f-miles" type="number" inputmode="numeric"></label>
           <label class="field">Price<input id="f-price" type="number" inputmode="numeric"></label>
           <label class="field">Warranty<select id="f-warranty"><option>Dealer warranty</option><option>As Is</option></select></label>
-          <label class="field">Spot on the lot (optional)<input id="f-spot" placeholder="e.g. Zone 14"></label>
+          <label class="field">Spot (only if it isn't on the lot map)<input id="f-spot" placeholder="e.g. Zone 14"></label>
           <label class="field">Photo<input id="f-photo" type="file" accept="image/*"></label>
         </div>
         <div class="btns">
@@ -94,11 +94,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=7") : await import("./firebase.js?v=7");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=7");
+  api = forceLocal ? await import("./local.js?v=8") : await import("./firebase.js?v=8");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=8");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=7");
+  api = await import("./local.js?v=8");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -121,6 +121,7 @@ const $ = (id) => document.getElementById(id);
 let me = null;               // { email, name, role }
 let sessions = [];           // live customer sessions
 let cars = {};               // stock -> car
+let lotSpots = {};           // STOCK -> spot name, live from the Lot Map
 let editing = null;          // stock being edited
 let unsubs = [];
 const seenDrives = new Set();
@@ -210,6 +211,18 @@ function listen() {
     cars = {}; snap.docs.forEach((d) => cars[d.id] = d.data());
     renderCars(); renderPorter(); renderDemoBtn(); checkDemoOnStart();
   }));
+  // Where each car is parked, straight from the Lot Map
+  unsubs.push(onSnapshot(collection(db, "lots", CONFIG.lotId || "ford", "spots"), (snap) => {
+    lotSpots = {};
+    snap.docs.forEach((d) => { const v = d.data(); const k = normStock(v.stock); if (k) lotSpots[k] = v.where || d.id; });
+    renderLive(); renderPorter();
+  }, (err) => console.warn("Lot map:", err)));
+}
+const normStock = (t) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const spotOf = (stock) => lotSpots[normStock(stock)] || cars[stock]?.spot || "";
+function lotLink(stock) {
+  const base = CONFIG.lotMapUrl || "../Shakers-Lot/";
+  return `<a class="lotlink" href="${esc(withDemo(base + "?stock=" + encodeURIComponent(stock)))}" target="_blank" rel="noopener">Show on lot map</a>`;
 }
 
 function staffSave(id, fields, logText) {
@@ -247,7 +260,7 @@ function renderLive() {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <h3>${esc(s.carTitle)}</h3><span class="live" style="${s.demo ? "background:#ffc266" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
       </div>
-      <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}</div>
+      <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}${spotOf(s.stock) ? " · Parked: <b style=\"color:var(--dark-text)\">" + esc(spotOf(s.stock)) + "</b>" : ""} · ${lotLink(s.stock)}</div>
       <div class="cmuted">Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
       ${s.claimedBy
         ? `<div class="cmuted">Guide: <b style="color:var(--dark-text)">${esc(s.claimedName)}</b></div>`
@@ -295,13 +308,14 @@ function renderPorter() {
   $("nPorter").textContent = list.length ? "(" + list.length + ")" : "";
   if (!list.length) { $("porterList").innerHTML = `<div class="card"><h3>No test drives requested</h3><p class="cmuted" style="margin:0">When a shopper taps "I want to drive it," it lands here with a beep for their sales rep.</p></div>`; return; }
   $("porterList").innerHTML = list.map((s) => {
-    const spot = cars[s.stock]?.spot;
+    const spot = spotOf(s.stock);
     const mine = s.claimedBy === me.email;
     return `<div class="card ticket" style="${mine ? "outline:2px solid #5b8cff" : ""}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div class="stock">${esc(s.stock)} → Front${s.demo ? ' <span class="live" style="background:#ffc266;font-size:11px;vertical-align:middle">DEMO</span>' : ""}</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
       </div>
-      <div class="cmuted">${esc(s.carTitle)}${spot ? " · Spot: " + esc(spot) : ""} · requested ${esc(timeAgo(s.driveRequestedAt))}</div>
+      <div class="cmuted">${esc(s.carTitle)} · requested ${esc(timeAgo(s.driveRequestedAt))}</div>
+      <div class="spotline">${spot ? "Parked at <b>" + esc(spot) + "</b>" : "Not on the lot map yet"} · ${lotLink(s.stock)}</div>
       <div class="cmuted">Sales rep: ${s.claimedBy ? `<b style="color:var(--dark-text)">${esc(s.claimedName)}${mine ? " (you)" : ""}</b>` : '<b style="color:var(--amber)">Nobody yet</b>'}</div>
       ${STAGES.map((name, i) => `<div class="stage"><div class="dot ${i <= s.driveStage ? "on" : ""}"></div><span style="color:${i <= s.driveStage ? "var(--dark-text)" : "#7c8794"}">${esc(name)}</span></div>`).join("")}
       ${s.claimedBy
@@ -369,7 +383,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=7");
+    const d = await import("./demo.js?v=8");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -393,7 +407,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=7");
+    const d = await import("./demo.js?v=8");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);

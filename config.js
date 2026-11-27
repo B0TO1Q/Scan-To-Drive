@@ -25,6 +25,11 @@ export const CONFIG = {
   // Test drive time choices
   driveTimes: ["Right now, I'm on the lot", "In 30 minutes", "Tomorrow morning"],
 
+  // Lot Map link-up. lotId must match LOT_ID in the Lot Map page (Shakers-Lot/index.html).
+  // When a second lot gets its own map, it gets its own lotId.
+  lotId: "ford",
+  lotMapUrl: "../Shakers-Lot/",
+
   // Store warranty rule: this model year and newer = dealer warranty,
   // older = As Is. (Pre-fills the "Add car" form; you can change it per car.)
   warrantyFromYear: 2020,

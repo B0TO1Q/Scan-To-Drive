@@ -35,6 +35,12 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scans', 'drives']));
     }
 
+    // Lot Map: where every car is parked (lots/<lotId>/spots) and the key log.
+    // Staff only. The Lot Map also reads open shopper sessions above to light up scanned cars.
+    match /lots/{lot}/{coll}/{id} {
+      allow read, write: if isStaff();
+    }
+
     // Shopper sessions
     match /sessions/{sid} {
       allow create: if signedIn()
