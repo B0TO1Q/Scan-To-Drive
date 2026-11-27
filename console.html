@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
@@ -101,11 +101,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=9") : await import("./firebase.js?v=9");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=9");
+  api = forceLocal ? await import("./local.js?v=10") : await import("./firebase.js?v=10");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=10");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=9");
+  api = await import("./local.js?v=10");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -265,9 +265,9 @@ function renderLive() {
     const photos = openPhotos[s.id];
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <h3>${esc(s.carTitle)}</h3><span class="live" style="${s.demo ? "background:#ffc266" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
+        <h3>${esc(s.carTitle)}</h3><span class="live ${s.demo ? "demo" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
       </div>
-      <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}${spotOf(s.stock) ? " · Parked: <b style=\"color:var(--dark-text)\">" + esc(spotOf(s.stock)) + "</b>" : ""} · ${lotLink(s.stock)}</div>
+      <div class="cmuted"><span class="stk">${esc(s.stock)}</span> started ${esc(timeAgo(s.createdAt?.toMillis?.()))}${spotOf(s.stock) ? " · Parked: <b style=\"color:var(--dark-text)\">" + esc(spotOf(s.stock)) + "</b>" : ""} · ${lotLink(s.stock)}</div>
       <div class="cmuted">${s.price ? "" : "<b style=\"color:var(--amber)\">No price set yet</b> · "}Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
       ${s.claimedBy
         ? `<div class="cmuted">Guide: <b style="color:var(--dark-text)">${esc(s.claimedName)}</b></div>`
@@ -277,7 +277,7 @@ function renderLive() {
       ${c.map((x) => `<div class="check"><span>${esc(x[0])}</span><span class="${x[1] ? "ok" : "wait"}">${x[1] ? "Done" : "Waiting"}</span></div>`).join("")}
 
       ${s.tradeStatus === "sent" ? `
-        <div style="border-top:1px solid #263240;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+        <div style="border-top:1px solid var(--rule);padding-top:10px;display:flex;flex-direction:column;gap:8px">
           <b>Trade · ${esc(s.tradeMiles)} mi</b>
           ${photos ? `<div class="thumbs">${photos.map((p) => `<img src="${safeImg(p.data)}" alt="${esc(p.label)}" title="${esc(p.label)}">`).join("")}</div>`
                    : `<button class="btn ghost" data-photos="${esc(s.id)}">Show trade photos</button>`}
@@ -289,7 +289,7 @@ function renderLive() {
 
       ${s.driveRequested ? `<div class="cmuted">Test drive: <b style="color:var(--amber)">${esc(s.driveWhen)}</b> · ${esc(STAGES[s.driveStage])}</div>` : ""}
 
-      <div style="border-top:1px solid #263240;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+      <div style="border-top:1px solid var(--rule);padding-top:10px;display:flex;flex-direction:column;gap:8px">
         <div style="display:flex;justify-content:space-between;align-items:center"><b>Messages</b>${s.lastMsgFrom === "customer" ? '<span class="newmsg">NEW · needs a reply</span>' : ""}</div>
         ${(s.chat || []).length
           ? `<div class="cmsgs">${s.chat.slice(-8).map((m) => `<div class="cbub ${m.from === "staff" ? "staff" : "cust"}">${m.from === "staff" ? "<b>" + esc(m.name || "Staff") + ":</b> " : ""}${esc(m.text)}</div>`).join("")}</div>`
@@ -317,9 +317,9 @@ function renderPorter() {
   $("porterList").innerHTML = list.map((s) => {
     const spot = spotOf(s.stock);
     const mine = s.claimedBy === me.email;
-    return `<div class="card ticket" style="${mine ? "outline:2px solid #5b8cff" : ""}">
+    return `<div class="card ticket" style="${mine ? "outline:2px solid var(--dark-text)" : ""}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div class="stock">${esc(s.stock)} → Front${s.demo ? ' <span class="live" style="background:#ffc266;font-size:11px;vertical-align:middle">DEMO</span>' : ""}</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
+        <div class="stock"><span class="stk" style="font-size:24px;padding:6px 10px 7px">${esc(s.stock)}</span>${s.demo ? ' <span class="live demo" style="vertical-align:middle">DEMO</span>' : ""}</div><b style="color:var(--amber)">${esc(s.driveWhen)}</b>
       </div>
       <div class="cmuted">${esc(s.carTitle)} · requested ${esc(timeAgo(s.driveRequestedAt))}</div>
       <div class="spotline">${spot ? "Parked at <b>" + esc(spot) + "</b>" : "Not on the lot map yet"} · ${lotLink(s.stock)}</div>
@@ -390,7 +390,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=9");
+    const d = await import("./demo.js?v=10");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -414,7 +414,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=9");
+    const d = await import("./demo.js?v=10");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -488,7 +488,7 @@ function clearForm() {
 function renderCars() {
   const list = Object.values(cars).sort((a, b) => String(a.stock).localeCompare(String(b.stock)));
   $("carRows").innerHTML = list.length ? list.map((c) => `<tr>
-    <td><b>${esc(c.stock)}</b>${c.demo ? ' <span class="live" style="background:#ffc266">DEMO</span>' : ""}</td>
+    <td><span class="stk">${esc(c.stock)}</span>${c.demo ? ' <span class="live demo">DEMO</span>' : ""}</td>
     <td>${esc([c.year, c.make, c.model, c.trim].filter(Boolean).join(" "))}${c.photo ? "" : ' <span class="cmuted">· no photo</span>'}</td>
     <td>${money(c.price)}</td><td>${esc(c.scans || 0)}</td><td>${esc(c.drives || 0)}</td>
     <td>${c.hidden ? '<span class="wait">Hidden</span>' : '<span class="ok">Online</span>'}</td>
@@ -533,14 +533,15 @@ function printQR(list) {
     </div>`;
   }).join("");
   const w = window.open("", "_blank");
-  w.document.write(`<!doctype html><html><head><title>QR stickers</title><style>
-    body{font-family:Inter,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in}
-    .s{width:3in;border:2px solid #12161c;border-radius:14px;padding:.2in;text-align:center;break-inside:avoid}
-    .s svg{width:2.2in;height:2.2in;margin:8px auto;display:block}
-    .h{font-weight:800;font-size:17px}.t{font-weight:700;font-size:14px}.k{font-size:11px;color:#4a5361;margin-top:2px}
-    .n{font-size:11px;color:#12161c;margin-top:10px;padding-top:8px;border-top:1px solid #d5dae0;line-height:1.4;word-break:break-all}
-    .sn{font-size:26px;font-weight:800;letter-spacing:.06em;margin-top:2px}
-  </style></head><body>${stickers}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.write(`<!doctype html><html><head><title>QR stickers</title>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Barlow+Condensed:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet"><style>
+    body{font-family:Barlow,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .s{width:3in;border:.09in solid #d7263d;border-radius:.18in;padding:.12in .16in .16in;text-align:center;break-inside:avoid;background:#fff}
+    .s svg{width:2.1in;height:2.1in;margin:8px auto;display:block}
+    .h{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:24px;line-height:1}.t{font-weight:700;font-size:14px}.k{font-size:11px;color:#59616d;margin-top:2px}
+    .n{font-size:11px;color:#1b1e23;margin-top:10px;padding-top:8px;border-top:1px solid #d3d8de;line-height:1.4;word-break:break-all}
+    .sn{font-family:"Permanent Marker",cursive;font-size:30px;letter-spacing:.04em;margin-top:6px;background:#d7263d;color:#fff;border-radius:8px;padding:6px 4px 2px}
+</style></head><body>${stickers}<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>print(),200))<\/script></body></html>`);
   w.document.close();
 }
 

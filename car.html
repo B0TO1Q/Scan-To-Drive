@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -53,11 +53,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=9") : await import("./firebase.js?v=9");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=9");
+  api = forceLocal ? await import("./local.js?v=10") : await import("./firebase.js?v=10");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=10");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=9");
+  api = await import("./local.js?v=10");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
@@ -96,14 +96,15 @@ function msg(html) { app.innerHTML = html; }
 // ---------- "type a stock number" box (for anyone who doesn't use QR codes) ----------
 function findForm(note) {
   msg(`
-    <h1 style="font-size:26px">Find your car</h1>
-    <p class="muted" style="margin:0;line-height:1.45">Type the stock number from the sticker on the car's window.</p>
+    <h1 class="cartitle" style="font-size:48px">Find your car</h1>
+    <p class="muted" style="margin:0;line-height:1.45">Type the number from the red sticker on the car's window.</p>
     ${note ? `<div class="box" style="border-color:#f0b4b4;background:#fff5f5"><div>${note}</div></div>` : ""}
-    <form id="find" style="display:flex;flex-direction:column;gap:10px">
-      <label for="stockIn" class="small muted" style="font-weight:600">Stock number</label>
-      <input id="stockIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. A1234"
-        style="min-height:56px;border:1px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">
-      <button class="cta" type="submit">Show me this car</button>
+    <form id="find" style="display:flex;flex-direction:column;gap:18px;margin-top:6px">
+      <div class="findtag">
+        <label for="stockIn">STOCK #</label>
+        <input id="stockIn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A1234">
+      </div>
+      <button class="cta" type="submit" style="background:var(--ink);color:#fff">Show me this car</button>
     </form>
     <p class="small muted" style="margin:0">Have a camera? Point it at the square code on the sticker instead.</p>
   `);
@@ -249,9 +250,12 @@ function renderCar() {
   const tradeTag = S.offer ? "Offer: " + money(S.offer) : S.tradeStatus === "sent" ? "With appraiser" : "2 min";
   const photo = safeImg(car.photo);
   msg(`
-    ${photo ? `<img class="hero" src="${photo}" alt="${esc(title())}">` : `<div class="hero"></div>`}
+    <div class="herowrap">
+      ${photo ? `<img class="hero" src="${photo}" alt="${esc(title())}">` : `<div class="hero" role="img" aria-label="Photo coming soon"></div>`}
+      <div class="herotag" aria-label="Stock number ${esc(car.stock || stock)}"><small>STOCK #</small><b>${esc(car.stock || stock)}</b></div>
+    </div>
     <div>
-      <h1 style="font-size:24px">${esc(title())}</h1>
+      <h1 class="cartitle">${esc(title())}</h1>
       <div class="muted" style="font-size:13px;margin-top:4px">${[car.color, car.miles ? Number(car.miles).toLocaleString("en-US") + " mi" : (isNew ? "New" : "")].filter(Boolean).map(esc).join(" · ")}</div>
     </div>
     <div class="badges">
@@ -282,7 +286,7 @@ function renderCar() {
       <div class="small muted">Estimate at ${CONFIG.apr}% APR. Not an offer of credit. Taxes and fees not included.</div>
     </div>
 
-    ${S.claimedName ? `<div class="guide"><div style="width:40px;height:40px;border-radius:99px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(S.claimedName[0] || "")}</div>
+    ${S.claimedName ? `<div class="guide"><div style="width:44px;height:44px;border-radius:12px;background:var(--lot);color:var(--ink);font-family:var(--display);font-size:22px;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(S.claimedName[0] || "")}</div>
       <div><b style="font-size:14px">${esc(S.claimedName)} is your guide</b><div class="small muted">They'll meet you at the front door.</div></div></div>` : ""}
 
     <button class="row" data-go="trade"><span>Value my trade</span><span class="small muted">${esc(tradeTag)}</span></button>
@@ -301,7 +305,7 @@ function renderTrade() {
   const sent = S.tradeStatus === "sent" || S.offer;
   msg(`
     <button class="back" data-go="car">← Back</button>
-    <h1 style="font-size:24px">Value my trade</h1>
+    <h1 class="cartitle">Value my trade</h1>
     ${sent ? "" : `<p class="muted" style="margin:0;line-height:1.45">Take 4 photos and pick your miles. A manager sends you a number, usually before you're done looking around.</p>
     <div class="shots">${SHOT_LABELS.map((l) => `
       <label class="shot ${shots[l] ? "done" : ""}">
@@ -326,7 +330,7 @@ function renderDocs() {
   const d = S.docs;
   msg(`
     <button class="back" data-go="car">← Back</button>
-    <h1 style="font-size:24px">Get my paperwork ready</h1>
+    <h1 class="cartitle">Get my paperwork ready</h1>
     <p class="muted" style="margin:0;line-height:1.45">Knock out the slow part now. Nothing gets signed until you're inside.</p>
     <button class="row ${d.license ? "done" : ""}" data-doc="license"><span>I have my driver's license</span><span>${d.license ? "✓" : "Tap"}</span></button>
     <button class="row ${d.insurance ? "done" : ""}" data-doc="insurance"><span>I have my insurance card</span><span>${d.insurance ? "✓" : "Tap"}</span></button>
@@ -338,7 +342,7 @@ function renderDocs() {
 function renderDrive() {
   msg(`
     <button class="back" data-go="car">← Back</button>
-    <h1 style="font-size:24px">Drive this one</h1>
+    <h1 class="cartitle">Drive this one</h1>
     <p class="muted" style="margin:0;line-height:1.45">We'll bring it up front, gassed and warmed up. No waiting on keys.</p>
     ${CONFIG.driveTimes.map((w) => `<button class="pill ${pickedWhen === w ? "on" : ""}" style="text-align:left;padding:0 16px;flex:none" data-when="${esc(w)}">${esc(w)}</button>`).join("")}
     <button class="cta" data-act="requestDrive" ${pickedWhen ? "" : "disabled"}>Bring it up front</button>
