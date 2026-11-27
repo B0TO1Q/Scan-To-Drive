@@ -97,6 +97,7 @@ Tips:
 - Push finished leads into **VinSolutions**
 
 ## Changing things
+- **After editing any file, phones may show the old version for up to 10 minutes** (GitHub caching). If you change the code (not just `config.js`), bump the `?v=` number in the `./firebase.js?v=` and `./config.js?v=` lines in `car.html`, `console.html` and `firebase.js` so everyone gets the new files right away.
 - **Colors:** the top of `style.css`
 - **Payment choices, APR, drive times, dealer name:** `config.js`
 - **Test drive steps:** `STAGES` and `STAGE_MSG` at the bottom of `firebase.js`

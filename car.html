@@ -37,12 +37,23 @@
   </div>
 </div>
 
+<script>
+// If the app code fails to load (bad connection or an old cached file), say so instead of a blank screen
+setTimeout(function () {
+  if (window.__s2dReady) return;
+  var d = document.createElement("div");
+  d.style.cssText = "position:fixed;left:16px;right:16px;top:16px;z-index:99;padding:16px;border-radius:12px;background:#fff5f5;color:#12161c;border:1px solid #f0b4b4;font:15px/1.45 system-ui,sans-serif";
+  d.innerHTML = "<b>The page didn't finish loading.</b><br>Refresh in a minute. If it keeps happening, check the internet or ask whoever set this up.";
+  document.body.appendChild(d);
+}, 7000);
+</script>
 <script type="module">
 import {
   CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
   signInAnonymously, onAuthStateChanged,
   doc, collection, getDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, increment, arrayUnion
-} from "./firebase.js";
+} from "./firebase.js?v=5";
+window.__s2dReady = true;
 
 const app = document.getElementById("app");
 const stock = (new URLSearchParams(location.search).get("c") || "").trim();
