@@ -38,9 +38,9 @@ export const CONFIG = {
   // Paste your Firebase web app settings here (README step 1).
   // These are safe to be public; the security comes from firestore.rules.
   firebase: {
-    apiKey: "PASTE",
-    authDomain: "PASTE.firebaseapp.com",
-    projectId: "PASTE",
-    appId: "PASTE"
+    apiKey: "AIzaSyCb73wfw5vyyZAUrzg3rDKYOTiSdOK85RE",
+    authDomain: "scantodrive-a3a55.firebaseapp.com",
+    projectId: "scantodrive-a3a55",
+    appId: "1:556964608884:web:fb6e2789f6d9db76a80a21"
   }
 };
