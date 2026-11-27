@@ -29,6 +29,12 @@ export const CONFIG = {
   // older = As Is. (Pre-fills the "Add car" form; you can change it per car.)
   warrantyFromYear: 2020,
 
+  // Staff sign-in for the console.
+  //   false = anyone with the console link gets in (just type a name, or leave it blank).
+  //   true  = only staff with an email + password on the staff list (README step 4).
+  // If you change this, also change openMode() at the top of firestore.rules to match.
+  requireSignIn: false,
+
   // Paste your Firebase web app settings here (README step 1).
   // These are safe to be public; the security comes from firestore.rules.
   firebase: {

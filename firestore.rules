@@ -2,13 +2,18 @@ rules_version = '2';
 // Scan to Drive security rules. Paste into Firebase > Firestore > Rules > Publish.
 //  - Customers (anonymous) can only see and change THEIR OWN session.
 //  - Customers can never set an offer, claim, or porter stage themselves.
-//  - Only emails listed in the "staff" collection can use the console.
+//  - Only emails listed in the "staff" collection can use the console (when openMode() is false).
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // OPEN MODE: true = anyone with the console link can use it (no staff sign-in).
+    // Set to false (and requireSignIn: true in config.js) before real customers use it.
+    function openMode() { return true; }
+
     function signedIn() { return request.auth != null; }
     function isStaff() {
-      return signedIn() && request.auth.token.email != null &&
+      return (openMode() && signedIn()) ||
+        signedIn() && request.auth.token.email != null &&
         exists(/databases/$(database)/documents/staff/$(request.auth.token.email.lower()));
     }
     function ownsSession(sid) {

@@ -22,6 +22,8 @@ There's no build step, no server and no code to compile. The backend is Firebase
 2. On the project home page, click the **Web** icon `</>`, name the app, and click **Register**.
 3. Copy the `apiKey`, `authDomain`, `projectId` and `appId` it shows into the `firebase:` section of `config.js`.
 
+> **Right now the console is in OPEN MODE:** no staff sign-in. Anyone with the console link types a name (or leaves it blank) and gets in. In step 2 you only need **Anonymous**, and you can skip step 4. Before real customers use it, lock it: set `requireSignIn: true` in `config.js` **and** `openMode()` to `false` in `firestore.rules` (then re-publish the rules), and do steps 2 and 4 fully.
+
 ### 2. Turn on sign-in
 **Build → Authentication → Get started → Sign-in method**, then enable:
 - **Anonymous** (customers, so they never have to make an account)

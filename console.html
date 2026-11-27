@@ -14,10 +14,17 @@
 <!-- Sign in -->
 <div id="login" class="login hidden">
   <h1>Floor Console</h1>
-  <p class="cmuted">Staff sign in</p>
-  <label class="field">Email<input id="email" type="email" autocomplete="username"></label>
-  <label class="field">Password<input id="pw" type="password" autocomplete="current-password"></label>
-  <button class="btn" id="signin">Sign in</button>
+  <div id="openLogin" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+    <p class="cmuted" style="margin:0">Your name shows to customers when you claim them or reply. Optional.</p>
+    <label class="field">Your name (optional)<input id="nameIn" autocomplete="name" placeholder="Leave blank to skip"></label>
+    <button class="btn" id="enter">Open console</button>
+  </div>
+  <div id="lockedLogin" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+    <p class="cmuted" style="margin:0">Staff sign in</p>
+    <label class="field">Email<input id="email" type="email" autocomplete="username"></label>
+    <label class="field">Password<input id="pw" type="password" autocomplete="current-password"></label>
+    <button class="btn" id="signin">Sign in</button>
+  </div>
   <div class="err" id="loginErr"></div>
 </div>
 
@@ -74,7 +81,7 @@
 <script type="module">
 import {
   CONFIG, auth, db, esc, money, safeImg, compressImage, timeAgo, clock, STAGES,
-  signInWithEmailAndPassword, signOut, onAuthStateChanged,
+  signInWithEmailAndPassword, signInAnonymously, signOut, onAuthStateChanged,
   doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, orderBy, limit,
   serverTimestamp, arrayUnion
 } from "./firebase.js";
@@ -93,8 +100,22 @@ const openPhotos = {};       // sid -> [photos]
 $("title").textContent = CONFIG.dealerName + " · Floor";
 
 // ---------- sign in ----------
+const OPEN = !CONFIG.requireSignIn;
+$(OPEN ? "openLogin" : "lockedLogin").classList.remove("hidden");
+
 onAuthStateChanged(auth, async (user) => {
   unsubs.forEach((u) => u()); unsubs = [];
+
+  // Open mode: no sign-in needed, name is optional
+  if (OPEN) {
+    if (!user || !localStorage.getItem("s2d_staff_in")) { show("login"); return; }
+    const name = (localStorage.getItem("s2d_staff_name") || "").trim() || "Staff";
+    me = { email: user.uid, name };
+    $("who").textContent = name;
+    show("main"); listen(); return;
+  }
+
+  // Locked mode: email + password, and must be on the staff list
   if (!user || user.isAnonymous) { show("login"); return; }
   const email = (user.email || "").toLowerCase();
   const staff = await getDoc(doc(db, "staff", email)).catch(() => null);
@@ -107,13 +128,24 @@ onAuthStateChanged(auth, async (user) => {
   show("main");
   listen();
 });
+$("enter").onclick = async () => {
+  $("loginErr").textContent = "";
+  localStorage.setItem("s2d_staff_name", $("nameIn").value.trim());
+  localStorage.setItem("s2d_staff_in", "1");
+  try {
+    if (auth.currentUser) location.reload();
+    else await signInAnonymously(auth);
+  } catch { $("loginErr").textContent = "Couldn't connect. Check the internet and try again."; }
+};
+$("nameIn").value = localStorage.getItem("s2d_staff_name") || "";
+$("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("enter").click(); });
 $("signin").onclick = async () => {
   $("loginErr").textContent = "";
   try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pw").value); }
   catch { $("loginErr").textContent = "Wrong email or password."; }
 };
 $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("signin").click(); });
-$("signout").onclick = () => signOut(auth);
+$("signout").onclick = () => { localStorage.removeItem("s2d_staff_in"); OPEN ? location.reload() : signOut(auth); };
 function show(which) { $("login").classList.toggle("hidden", which !== "login"); $("main").classList.toggle("hidden", which !== "main"); }
 
 // ---------- tabs ----------
