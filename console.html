@@ -52,8 +52,9 @@
           <label class="field">Model<input id="f-model"></label>
           <label class="field">Trim<input id="f-trim"></label>
           <label class="field">Miles<input id="f-miles" type="number" inputmode="numeric"></label>
-          <label class="field">Price<input id="f-price" type="number" inputmode="numeric"></label>
-          <label class="field">Warranty<select id="f-warranty"><option>Dealer warranty</option><option>As Is</option></select></label>
+          <label class="field">Price (blank = ask us)<input id="f-price" type="number" inputmode="numeric"></label>
+          <label class="field">Color<input id="f-color" placeholder="e.g. White"></label>
+          <label class="field">Warranty<select id="f-warranty"><option>Dealer warranty</option><option>As Is</option><option>New (factory warranty)</option></select></label>
           <label class="field">Spot (only if it isn't on the lot map)<input id="f-spot" placeholder="e.g. Zone 14"></label>
           <label class="field">Photo<input id="f-photo" type="file" accept="image/*"></label>
         </div>
@@ -62,6 +63,12 @@
           <button class="btn ghost hidden" id="cancelEdit">Cancel edit</button>
           <span class="cmuted" id="carMsg"></span>
         </div>
+      </div>
+      <div class="card" style="margin-bottom:16px">
+        <h3>Paste cars (add many at once)</h3>
+        <p class="cmuted" style="margin:0">One car per line: <b>Stock, Year, Make, Model, Color, Miles, Price, New/Used</b>. Leave a spot empty if you don't know it (like <code>,,</code>). Pasting a car that's already here updates it and keeps its photo.</p>
+        <textarea id="pasteCars" rows="6" style="width:100%;border-radius:10px;border:1px solid #3a4654;background:var(--dark);color:var(--dark-text);padding:10px;font:14px/1.5 ui-monospace,monospace" placeholder="BRO13211, 2026, Ford, Bronco, White, , , New"></textarea>
+        <div class="btns"><button class="btn" id="addPasted">Add these cars</button><span class="cmuted" id="pasteMsg"></span></div>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -94,11 +101,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=8") : await import("./firebase.js?v=8");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=8");
+  api = forceLocal ? await import("./local.js?v=9") : await import("./firebase.js?v=9");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=9");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=8");
+  api = await import("./local.js?v=9");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -261,7 +268,7 @@ function renderLive() {
         <h3>${esc(s.carTitle)}</h3><span class="live" style="${s.demo ? "background:#ffc266" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
       </div>
       <div class="cmuted">Stock ${esc(s.stock)} · started ${esc(timeAgo(s.createdAt?.toMillis?.()))}${spotOf(s.stock) ? " · Parked: <b style=\"color:var(--dark-text)\">" + esc(spotOf(s.stock)) + "</b>" : ""} · ${lotLink(s.stock)}</div>
-      <div class="cmuted">Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
+      <div class="cmuted">${s.price ? "" : "<b style=\"color:var(--amber)\">No price set yet</b> · "}Looking at <b style="color:var(--dark-text)">${money(s.payment)}/mo</b> · ${esc(s.term)} mo · ${money(s.down)} down${s.offerApplied ? " · trade applied" : ""}</div>
       ${s.claimedBy
         ? `<div class="cmuted">Guide: <b style="color:var(--dark-text)">${esc(s.claimedName)}</b></div>`
         : `<button class="btn" data-claim="${esc(s.id)}">Claim this shopper</button>`}
@@ -383,7 +390,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=8");
+    const d = await import("./demo.js?v=9");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -407,7 +414,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=8");
+    const d = await import("./demo.js?v=9");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -429,7 +436,7 @@ $("saveCar").onclick = async () => {
   try {
     const data = {
       stock, year: Number(F("year").value) || null, make: F("make").value.trim(), model: F("model").value.trim(),
-      trim: F("trim").value.trim(), miles: Number(F("miles").value) || null, price: Number(F("price").value) || 0,
+      trim: F("trim").value.trim(), color: F("color").value.trim(), miles: Number(F("miles").value) || null, price: Number(F("price").value) || 0,
       warranty: F("warranty").value, spot: F("spot").value.trim(), hidden: false, updatedAt: Date.now()
     };
     if (F("photo").files[0]) data.photo = await compressImage(F("photo").files[0], 1200, 0.7);
@@ -441,9 +448,39 @@ $("saveCar").onclick = async () => {
   $("saveCar").disabled = false;
 };
 $("cancelEdit").onclick = clearForm;
+
+// Paste many cars: Stock, Year, Make, Model, Color, Miles, Price, New/Used
+$("addPasted").onclick = async () => {
+  const lines = $("pasteCars").value.split(/\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) { $("pasteMsg").textContent = "Paste at least one line first."; return; }
+  $("addPasted").disabled = true;
+  let ok = 0; const bad = [];
+  for (const line of lines) {
+    const f = line.split(/\t|,/).map((x) => x.trim());
+    const stock = (f[0] || "").toUpperCase().replace(/\s+/g, "");
+    if (!stock || stock === "STOCK" || /[\/.#$\[\]]/.test(stock)) { if (stock !== "STOCK") bad.push(line); continue; }
+    const year = Number(f[1]) || null;
+    const cond = (f[7] || "").toLowerCase();
+    const warranty = cond.startsWith("new") ? "New (factory warranty)"
+      : cond.includes("as is") ? "As Is"
+      : year && year < CONFIG.warrantyFromYear ? "As Is" : "Dealer warranty";
+    const data = { stock, hidden: false, updatedAt: Date.now(), warranty };
+    if (year) data.year = year;
+    if (f[2]) data.make = f[2];
+    if (f[3]) data.model = f[3];
+    if (f[4]) data.color = f[4];
+    if (Number(f[5])) data.miles = Number(String(f[5]).replace(/[^0-9]/g, ""));
+    if (Number(String(f[6] || "").replace(/[^0-9.]/g, ""))) data.price = Number(String(f[6]).replace(/[^0-9.]/g, ""));
+    try { await setDoc(doc(db, "cars", stock), data, { merge: true }); ok++; }
+    catch (err) { console.error(err); bad.push(line); }
+  }
+  $("pasteMsg").textContent = "Added or updated " + ok + " car" + (ok === 1 ? "" : "s") + "." + (bad.length ? " Couldn't read: " + bad.join(" | ") : "");
+  if (!bad.length) $("pasteCars").value = "";
+  $("addPasted").disabled = false;
+};
 function clearForm() {
   editing = null;
-  ["stock", "year", "model", "trim", "miles", "price", "spot"].forEach((k) => F(k).value = "");
+  ["stock", "year", "model", "trim", "color", "miles", "price", "spot"].forEach((k) => F(k).value = "");
   F("photo").value = ""; F("stock").disabled = false;
   $("carFormTitle").textContent = "Add a car"; $("cancelEdit").classList.add("hidden");
 }
@@ -469,7 +506,7 @@ $("carRows").addEventListener("click", async (e) => {
   if (d.qr) printQR([cars[d.qr]]);
   if (d.edit) {
     const c = cars[d.edit]; editing = c.stock;
-    ["stock", "year", "make", "model", "trim", "miles", "price", "spot"].forEach((k) => F(k).value = c[k] ?? "");
+    ["stock", "year", "make", "model", "trim", "color", "miles", "price", "spot"].forEach((k) => F(k).value = c[k] ?? "");
     F("warranty").value = c.warranty || "Dealer warranty"; F("stock").disabled = true;
     $("carFormTitle").textContent = "Edit " + c.stock; $("cancelEdit").classList.remove("hidden");
     window.scrollTo(0, 0);

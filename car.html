@@ -53,11 +53,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=8") : await import("./firebase.js?v=8");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=8");
+  api = forceLocal ? await import("./local.js?v=9") : await import("./firebase.js?v=9");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=9");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=8");
+  api = await import("./local.js?v=9");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
@@ -243,6 +243,8 @@ function render() {
 
 function renderCar() {
   const asIs = car.warranty === "As Is";
+  const isNew = car.warranty === "New (factory warranty)";
+  const hasPrice = Number(S.price) > 0;
   const docsDone = [S.docs.license, S.docs.insurance, S.docs.credit].filter(Boolean).length;
   const tradeTag = S.offer ? "Offer: " + money(S.offer) : S.tradeStatus === "sent" ? "With appraiser" : "2 min";
   const photo = safeImg(car.photo);
@@ -250,15 +252,16 @@ function renderCar() {
     ${photo ? `<img class="hero" src="${photo}" alt="${esc(title())}">` : `<div class="hero"></div>`}
     <div>
       <h1 style="font-size:24px">${esc(title())}</h1>
-      <div class="muted" style="font-size:13px;margin-top:4px">${car.miles ? Number(car.miles).toLocaleString("en-US") + " mi" : ""}</div>
+      <div class="muted" style="font-size:13px;margin-top:4px">${[car.color, car.miles ? Number(car.miles).toLocaleString("en-US") + " mi" : (isNew ? "New" : "")].filter(Boolean).map(esc).join(" · ")}</div>
     </div>
     <div class="badges">
-      <div class="badge ${asIs ? "" : "good"}">${asIs ? "Sold As Is" : "Dealer warranty"}</div>
-      <div class="badge">Buyers Guide on the window</div>
+      <div class="badge ${asIs ? "" : "good"}">${asIs ? "Sold As Is" : isNew ? "New · factory warranty" : "Dealer warranty"}</div>
+      ${isNew ? "" : '<div class="badge">Buyers Guide on the window</div>'}
       ${car.demo ? '<div class="badge" style="background:#fff3d6;color:#7a4b00">Demo car</div>' : ""}
     </div>
 
-    <div class="box">
+    ${hasPrice ? "" : `<div class="box"><b>Price: ask us</b><span class="muted" style="line-height:1.45">This one's price isn't posted yet. Tap <b>Ask a question</b> below and we'll send it right over.</span></div>`}
+    <div class="box ${hasPrice ? "" : "hidden"}">
       <div style="display:flex;justify-content:space-between"><b class="small muted">Estimated payment</b><span class="small muted">Price ${money(S.price)}</span></div>
       <div class="big">${money(currentPayment())}<span style="font-size:14px;font-weight:500" class="muted"> /mo</span></div>
       ${S.offerApplied && S.offer ? `<div class="small" style="color:#0e6b3a;font-weight:600">Includes your ${money(S.offer)} trade offer</div>` : ""}

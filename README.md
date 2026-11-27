@@ -60,6 +60,8 @@ Put the store's existing credit application link in `creditAppUrl` and the sales
 
 **Adding cars:** Console → **Cars & QR codes** → fill in the form → **Save car**. Warranty fills itself in from the year (2020 and newer is dealer warranty, older is As Is). You can change it per car. Add the website photo you already shot.
 
+**Lots of cars at once:** in the Cars tab, use **Paste cars**. One line per car: `Stock, Year, Make, Model, Color, Miles, Price, New/Used`. Leave a spot blank if you don't know it. Cars with no price show "Price: ask us" to customers instead of a payment. Cars marked **New** show "New · factory warranty" and no Buyers Guide badge.
+
 **QR stickers:** click **QR** on a car (or **Print all QR stickers**) and print. Stick each one next to the Buyers Guide, **never over it**.
 
 **No QR? No problem.** Every sticker also prints the website address and a big stock number. Customers who don't use QR codes go to the address, type the stock number, and get the same page. There's also a "Look at a different car" link at the bottom of every car page.
