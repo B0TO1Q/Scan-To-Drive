@@ -80,7 +80,7 @@
 
 <script type="module">
 import {
-  CONFIG, auth, db, esc, money, safeImg, compressImage, timeAgo, clock, STAGES,
+  CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
   signInWithEmailAndPassword, signInAnonymously, signOut, onAuthStateChanged,
   doc, collection, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, orderBy, limit,
   serverTimestamp, arrayUnion
@@ -102,6 +102,7 @@ $("title").textContent = CONFIG.dealerName + " · Floor";
 // ---------- sign in ----------
 const OPEN = !CONFIG.requireSignIn;
 $(OPEN ? "openLogin" : "lockedLogin").classList.remove("hidden");
+if (NOT_SET_UP) $("loginErr").textContent = whyFailed();
 
 onAuthStateChanged(auth, async (user) => {
   unsubs.forEach((u) => u()); unsubs = [];
@@ -135,7 +136,7 @@ $("enter").onclick = async () => {
   try {
     if (auth.currentUser) location.reload();
     else await signInAnonymously(auth);
-  } catch { $("loginErr").textContent = "Couldn't connect. Check the internet and try again."; }
+  } catch (err) { console.error(err); $("loginErr").textContent = whyFailed(err); }
 };
 $("nameIn").value = localStorage.getItem("s2d_staff_name") || "";
 $("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("enter").click(); });

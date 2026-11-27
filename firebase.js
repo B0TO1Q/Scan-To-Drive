@@ -17,6 +17,19 @@ export {
   query, orderBy, limit, serverTimestamp, increment, arrayUnion
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+// Plain-English reason when Firebase won't connect
+export const NOT_SET_UP = JSON.stringify(CONFIG.firebase).includes("PASTE");
+export function whyFailed(err) {
+  if (NOT_SET_UP) return "Firebase isn't connected yet. Paste your Firebase keys into config.js (README step 1).";
+  const code = (err && err.code) || "";
+  if (code.includes("operation-not-allowed") || code.includes("admin-restricted")) return "Turn on Anonymous sign-in in Firebase: Authentication > Sign-in method (README step 2).";
+  if (code.includes("unauthorized-domain")) return "Add this website's address in Firebase: Authentication > Settings > Authorized domains (README step 5).";
+  if (code.includes("api-key") || code.includes("invalid-api-key")) return "The apiKey in config.js doesn't look right. Copy it again from Firebase.";
+  if (code.includes("permission-denied")) return "Firebase blocked it. Paste firestore.rules into Firestore > Rules and click Publish (README step 3).";
+  if (code.includes("network")) return "Couldn't reach Firebase. Check the internet and try again.";
+  return "Couldn't connect (" + (code || "unknown error") + "). See README setup steps.";
+}
+
 // Escape text before putting it into HTML
 export function esc(v) {
   return String(v ?? "").replace(/[&<>"']/g, (c) =>

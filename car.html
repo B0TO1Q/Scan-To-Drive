@@ -39,7 +39,7 @@
 
 <script type="module">
 import {
-  CONFIG, auth, db, esc, money, payment, safeImg, compressImage, STAGE_MSG,
+  CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
   signInAnonymously, onAuthStateChanged,
   doc, collection, getDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, increment, arrayUnion
 } from "./firebase.js";
@@ -95,7 +95,7 @@ if (!stock) {
   findForm();
 } else {
   onAuthStateChanged(auth, async (user) => {
-    if (!user) { signInAnonymously(auth).catch(() => msg("<p>Couldn't connect. Check your signal and refresh.</p>")); return; }
+    if (!user) { signInAnonymously(auth).catch((err) => { console.error(err); msg("<p>Couldn't connect. Check your signal and refresh.</p><p class=\"small muted\">" + esc(whyFailed(err)) + "</p>"); }); return; }
     try { await start(user.uid); }
     catch (e) { console.error(e); msg("<p>Something went wrong. Please refresh, or ask anyone inside for help.</p>"); }
   });
