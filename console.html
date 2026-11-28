@@ -6,7 +6,7 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -75,7 +75,18 @@
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <h3>Cars online</h3>
-          <button class="btn amber" id="printAll">Print all QR stickers</button>
+          <div class="btns">
+            <label class="field" style="min-width:250px">Sticker design
+              <select id="qrTpl">
+                <option value="drive">Scan this to drive this car now</option>
+                <option value="window">Big window card (5 x 7)</option>
+                <option value="midnight">Midnight (dark, for Lincoln)</option>
+                <option value="classic">Classic</option>
+                <option value="mini">Mini (corner of the window)</option>
+              </select>
+            </label>
+            <button class="btn amber" id="printAll" style="align-self:flex-end">Print all</button>
+          </div>
         </div>
         <p class="cmuted" style="margin:0">Scans vs. drives: a car with lots of scans and no drives usually has a price or photo problem.</p>
         <div class="scroll"><table>
@@ -103,11 +114,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=19") : await import("./firebase.js?v=19");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=19");
+  api = forceLocal ? await import("./local.js?v=20") : await import("./firebase.js?v=20");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=20");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=19");
+  api = await import("./local.js?v=20");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -462,7 +473,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=19");
+    const d = await import("./demo.js?v=20");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -486,7 +497,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=19");
+    const d = await import("./demo.js?v=20");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -565,7 +576,7 @@ function renderCars() {
     <td>${money(c.price)}</td><td>${esc(c.scans || 0)}</td><td>${esc(c.drives || 0)}</td>
     <td>${c.hidden ? '<span class="wait">Hidden</span>' : '<span class="ok">Online</span>'}</td>
     <td><div class="btns" style="flex-wrap:nowrap">
-      <button class="btn amber" data-qr="${esc(c.stock)}">QR</button>
+      <button class="btn amber" data-qr="${esc(c.stock)}">Print QR</button>
       <button class="btn ghost" data-edit="${esc(c.stock)}">Edit</button>
       <button class="btn ghost" data-hide="${esc(c.stock)}">${c.hidden ? "Show" : "Hide"}</button>
     </div></td></tr>`).join("")
@@ -586,34 +597,32 @@ $("carRows").addEventListener("click", async (e) => {
   if (d.hide) await updateDoc(doc(db, "cars", d.hide), { hidden: !cars[d.hide].hidden });
 });
 $("printAll").onclick = () => printQR(Object.values(cars).filter((c) => !c.hidden));
+$("qrTpl").value = localStorage.getItem("s2d_qrtpl") || "drive";
+$("qrTpl").onchange = () => localStorage.setItem("s2d_qrtpl", $("qrTpl").value);
 
 // QR stickers: one per car, printed and placed next to the Buyers Guide
-function printQR(list) {
+async function printQR(list) {
   if (!list.length) return alert("No cars to print.");
+  const { TEMPLATES } = await import("./qr-templates.js?v=20");
+  const tpl = TEMPLATES.find((t) => t.id === $("qrTpl").value) || TEMPLATES[0];
   // Short address customers can type instead of scanning (the site's home page opens the stock number box)
   const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");
-  const stickers = list.map((c) => {
-    const url = new URL(withDemo("car.html?c=" + encodeURIComponent(c.stock)), location.href).href;
-    const qr = qrcode(0, "M"); qr.addData(url); qr.make();
-    return `<div class="s">
-      <div class="h">Scan for details,<br>trade value and a test drive</div>
-      ${qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}
-      <div class="t">${esc([c.year, c.model].filter(Boolean).join(" "))}</div>
-      <div class="n">No camera? Go to<br><b>${esc(home)}</b><br>and type stock number</div>
-      <div class="sn">${esc(c.stock)}</div>
-    </div>`;
-  }).join("");
+  const qr = (url) => { const q = qrcode(0, "M"); q.addData(url); q.make(); return q.createSvgTag({ cellSize: 6, margin: 0, scalable: true }); };
+  const stickers = list.map((c) => tpl.render(c, {
+    qr, esc, home,
+    carUrl: new URL(withDemo("car.html?c=" + encodeURIComponent(c.stock)), location.href).href,
+    driveUrl: new URL(withDemo("car.html?c=" + encodeURIComponent(c.stock) + "&go=drive"), location.href).href,
+    title: [c.year, c.make, c.model].filter(Boolean).join(" ")
+  })).join("");
   const w = window.open("", "_blank");
-  w.document.write(`<!doctype html><html><head><title>QR stickers</title>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;500;600&display=swap" rel="stylesheet"><style>
-    body{font-family:Manrope,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in;color:#1c1f24}
-    .s{width:3in;border:1px solid #1c1f24;border-radius:.08in;padding:.22in .2in;text-align:center;break-inside:avoid;background:#fff}
-    .s svg{width:2in;height:2in;margin:12px auto;display:block}
-    .h{font-weight:300;font-size:22px;letter-spacing:-.01em;line-height:1.15}.t{font-weight:500;font-size:13px;color:#6b707a}.k{font-size:11px;color:#6b707a;margin-top:2px}
-    .n{font-size:11px;color:#6b707a;margin-top:14px;padding-top:10px;border-top:1px solid #e4e4e1;line-height:1.5;word-break:break-all}
-    .n b{color:#1c1f24;font-weight:600}
-    .sn{font-size:22px;font-weight:600;letter-spacing:.08em;margin-top:4px}
-</style></head><body>${stickers}<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>print(),200))<\/script></body></html>`);
+  w.document.write(`<!doctype html><html><head><title>${esc(tpl.name)} stickers</title>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet"><style>
+    @page{margin:.35in}
+    body{font-family:Manrope,system-ui,sans-serif;margin:0;padding:.2in;display:flex;flex-wrap:wrap;gap:.25in;align-items:flex-start;color:#1c1f24;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .s{box-sizing:border-box;break-inside:avoid;page-break-inside:avoid}
+    .q svg{width:100%;height:100%;display:block}
+    ${tpl.css}
+  </style></head><body>${stickers}<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>print(),250))<\/script></body></html>`);
   w.document.close();
 }
 

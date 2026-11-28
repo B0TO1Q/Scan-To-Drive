@@ -64,6 +64,13 @@ Put the store's existing credit application link in `creditAppUrl` and the sales
 
 **QR stickers:** click **QR** on a car (or **Print all QR stickers**) and print. Stick each one next to the Buyers Guide, **never over it**.
 
+**Sticker designs:** pick one in **Cars & QR codes → Sticker design**, then tap **Print all** or **Print QR** on one car. The console remembers your pick.
+- **Scan this to drive this car now** (3.5 x 5): the code opens that car's test drive screen directly.
+- **Big window card** (5 x 7): "Like this one?" with 3 simple steps.
+- **Midnight**: dark, quiet, made for the Lincoln side.
+- **Classic** and **Mini** (2", for a window corner; it also opens the test drive screen).
+Change the wording or add your own design in `qr-templates.js`.
+
 **No QR? No problem.** Every sticker also prints the website address and a big stock number. Customers who don't use QR codes go to the address, type the stock number, and get the same page. There's also a "Look at a different car" link at the bottom of every car page.
 
 **When a customer scans:**

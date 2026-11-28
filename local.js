@@ -3,7 +3,7 @@
 // opened with ?demo=1 on the end. Tabs in the same browser stay in sync with each other.
 // You shouldn't need to edit this file.
 
-export * from "./helpers.js?v=19";
+export * from "./helpers.js?v=20";
 export const LOCAL = true;
 
 const KEY = "s2d_local_db";

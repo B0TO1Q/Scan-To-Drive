@@ -6,7 +6,7 @@
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <div class="phone">
@@ -53,11 +53,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=19") : await import("./firebase.js?v=19");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=19");
+  api = forceLocal ? await import("./local.js?v=20") : await import("./firebase.js?v=20");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=20");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=19");
+  api = await import("./local.js?v=20");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, lightWash, greeting, money, payment, safeImg, compressImage, STAGE_MSG,
@@ -87,7 +87,7 @@ if (!stock) document.getElementById("stockChip").classList.add("hidden");
 let car = null;        // the vehicle
 let S = null;          // this customer's session (live from Firebase)
 let sid = null;        // session id
-let screen = "car";    // car | trade | docs | drive
+let screen = new URLSearchParams(location.search).get("go") === "drive" ? "drive" : "car"; // stickers can open the drive screen directly    // car | trade | docs | drive
 let pickedWhen = null; // drive time picked but not sent yet
 const shots = {};      // trade photos taken on this phone: label -> preview
 const SHOT_LABELS = ["Front", "Rear", "Driver side", "Dash + miles"];
@@ -277,7 +277,8 @@ function render() {
   lastScreen = screen;
   if (screen === "trade") renderTrade();
   else if (screen === "docs") renderDocs();
-  else if (screen === "drive") renderDrive();
+  else if (screen === "drive" && !S.driveRequested) renderDrive();
+  else if (screen === "drive") { screen = "car"; lastScreen = "car"; renderCar(); }
   else renderCar();
   if (changed) { app.classList.remove("enter"); void app.offsetWidth; app.classList.add("enter"); }
 }
