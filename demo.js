@@ -3,10 +3,10 @@
 // and is removed when you turn Demo mode off. You can change the cars and questions below.
 
 export const DEMO_CARS = [
-  { stock: "D101", year: 2021, make: "Ford", model: "Explorer", trim: "XLT", miles: 38400, price: 31995, color: "#1f4fe0" },
-  { stock: "D102", year: 2022, make: "Ford", model: "F-150", trim: "Lariat", miles: 27150, price: 42995, color: "#12161c" },
-  { stock: "D103", year: 2020, make: "Ford", model: "Escape", trim: "SE", miles: 44900, price: 19995, color: "#127a43" },
-  { stock: "D104", year: 2018, make: "Ford", model: "Fusion", trim: "SE", miles: 71200, price: 13495, color: "#9a3412" }
+  { stock: "D101", year: 2021, make: "Ford", model: "Explorer", trim: "XLT", miles: 38400, price: 31995, color: "#4b5563" },
+  { stock: "D102", year: 2022, make: "Ford", model: "F-150", trim: "Lariat", miles: 27150, price: 42995, color: "#2b2f35" },
+  { stock: "D103", year: 2020, make: "Ford", model: "Escape", trim: "SE", miles: 44900, price: 19995, color: "#56635a" },
+  { stock: "D104", year: 2018, make: "Ford", model: "Fusion", trim: "SE", miles: 71200, price: 13495, color: "#6b5d52" }
 ];
 
 const QUESTIONS = [

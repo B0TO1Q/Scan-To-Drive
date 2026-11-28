@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=13">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -101,11 +101,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=13") : await import("./firebase.js?v=13");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=13");
+  api = forceLocal ? await import("./local.js?v=15") : await import("./firebase.js?v=15");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=15");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=13");
+  api = await import("./local.js?v=15");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -118,7 +118,7 @@ const withDemo = (href) => api.LOCAL ? href + (href.includes("?") ? "&" : "?") +
 if (api.LOCAL) {
   const bar = document.createElement("div");
   bar.textContent = "Offline demo: works on this device only, nothing is sent to the dealership.";
-  bar.style.cssText = "position:sticky;top:0;z-index:20;background:#ffc266;color:#0f1419;font:600 13px/1.4 system-ui,sans-serif;padding:8px 14px;text-align:center";
+  bar.style.cssText = "position:sticky;top:0;z-index:20;background:#e9e8e4;color:#1c1f24;font:500 12px/1.4 Manrope,system-ui,sans-serif;padding:7px 14px;text-align:center;border-bottom:1px solid #dcdbd6";
   document.body.prepend(bar);
 }
 const offlineLink = () => api.LOCAL ? "" :
@@ -400,7 +400,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=13");
+    const d = await import("./demo.js?v=15");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -424,7 +424,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=13");
+    const d = await import("./demo.js?v=15");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -534,23 +534,23 @@ function printQR(list) {
     const url = new URL(withDemo("car.html?c=" + encodeURIComponent(c.stock)), location.href).href;
     const qr = qrcode(0, "M"); qr.addData(url); qr.make();
     return `<div class="s">
-      <div class="h">Scan to drive this car</div>
+      <div class="h">Scan for details,<br>trade value and a test drive</div>
       ${qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true })}
       <div class="t">${esc([c.year, c.model].filter(Boolean).join(" "))}</div>
-      <div class="k">Trade value · paperwork · test drive</div>
       <div class="n">No camera? Go to<br><b>${esc(home)}</b><br>and type stock number</div>
       <div class="sn">${esc(c.stock)}</div>
     </div>`;
   }).join("");
   const w = window.open("", "_blank");
   w.document.write(`<!doctype html><html><head><title>QR stickers</title>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;700&family=Barlow+Condensed:wght@700&family=Permanent+Marker&display=swap" rel="stylesheet"><style>
-    body{font-family:Barlow,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .s{width:3in;border:.09in solid #d7263d;border-radius:.18in;padding:.12in .16in .16in;text-align:center;break-inside:avoid;background:#fff}
-    .s svg{width:2.1in;height:2.1in;margin:8px auto;display:block}
-    .h{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:24px;line-height:1}.t{font-weight:700;font-size:14px}.k{font-size:11px;color:#59616d;margin-top:2px}
-    .n{font-size:11px;color:#1b1e23;margin-top:10px;padding-top:8px;border-top:1px solid #d3d8de;line-height:1.4;word-break:break-all}
-    .sn{font-family:"Permanent Marker",cursive;font-size:30px;letter-spacing:.04em;margin-top:6px;background:#d7263d;color:#fff;border-radius:8px;padding:6px 4px 2px}
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;500;600&display=swap" rel="stylesheet"><style>
+    body{font-family:Manrope,system-ui,sans-serif;margin:0;padding:.4in;display:flex;flex-wrap:wrap;gap:.3in;color:#1c1f24}
+    .s{width:3in;border:1px solid #1c1f24;border-radius:.08in;padding:.22in .2in;text-align:center;break-inside:avoid;background:#fff}
+    .s svg{width:2in;height:2in;margin:12px auto;display:block}
+    .h{font-weight:300;font-size:22px;letter-spacing:-.01em;line-height:1.15}.t{font-weight:500;font-size:13px;color:#6b707a}.k{font-size:11px;color:#6b707a;margin-top:2px}
+    .n{font-size:11px;color:#6b707a;margin-top:14px;padding-top:10px;border-top:1px solid #e4e4e1;line-height:1.5;word-break:break-all}
+    .n b{color:#1c1f24;font-weight:600}
+    .sn{font-size:22px;font-weight:600;letter-spacing:.08em;margin-top:4px}
 </style></head><body>${stickers}<script>(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>setTimeout(()=>print(),200))<\/script></body></html>`);
   w.document.close();
 }

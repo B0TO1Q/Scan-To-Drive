@@ -1,10 +1,10 @@
 // Firebase connection. You shouldn't need to edit this file.
-import { CONFIG } from "./config.js?v=13";
+import { CONFIG } from "./config.js?v=15";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-export * from "./helpers.js?v=13";
+export * from "./helpers.js?v=15";
 export const LOCAL = false;
 export const app = initializeApp(CONFIG.firebase);
 export const auth = getAuth(app);
