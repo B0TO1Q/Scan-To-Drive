@@ -13,7 +13,7 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -36,6 +36,14 @@
     <button class="btn" id="signin">Sign in</button>
   </div>
   <div class="err" id="loginErr"></div>
+</div>
+
+<!-- Full-screen photo viewer (trade photos) -->
+<div id="viewer" class="viewer hidden" role="dialog" aria-modal="true" aria-label="Trade photo">
+  <div class="v-top"><span id="vLabel"></span><span class="cmuted" id="vHint">Tap to zoom · drag to look around</span><button class="btn ghost" id="vClose" type="button">Close</button></div>
+  <div class="v-stage" id="vStage"><img id="vImg" alt=""></div>
+  <button class="v-nav prev" id="vPrev" type="button" aria-label="Previous photo">‹</button>
+  <button class="v-nav next" id="vNext" type="button" aria-label="Next photo">›</button>
 </div>
 
 <!-- Console -->
@@ -122,11 +130,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=22") : await import("./firebase.js?v=22");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=22");
+  api = forceLocal ? await import("./local.js?v=23") : await import("./firebase.js?v=23");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=23");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=22");
+  api = await import("./local.js?v=23");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -318,7 +326,7 @@ function renderLive() {
       ${s.tradeStatus === "sent" ? `
         <div style="border-top:1px solid var(--rule);padding-top:10px;display:flex;flex-direction:column;gap:8px">
           <b>Trade · ${esc(s.tradeMiles)} mi</b>
-          ${photos ? `<div class="thumbs">${photos.map((p) => `<img src="${safeImg(p.data)}" alt="${esc(p.label)}" title="${esc(p.label)}">`).join("")}</div>`
+          ${photos ? `<div class="thumbs">${photos.map((p, i) => `<button type="button" class="thumb" data-view="${esc(s.id)}" data-i="${i}" aria-label="View ${esc(p.label)} photo larger"><img src="${safeImg(p.data)}" alt="${esc(p.label)}"></button>`).join("")}</div>`
                    : `<button class="btn ghost" data-photos="${esc(s.id)}">Show trade photos</button>`}
           <div class="btns" style="align-items:end">
             <label class="field" style="flex:1">Offer amount<input type="number" inputmode="numeric" id="offer-${esc(s.id)}" value="${s.offer ? esc(s.offer) : ""}"></label>
@@ -491,7 +499,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=22");
+    const d = await import("./demo.js?v=23");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -515,13 +523,64 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=22");
+    const d = await import("./demo.js?v=23");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
   }
   renderDemoBtn();
 }
+
+// ---------- PHOTO VIEWER ----------
+// Tap/click to zoom where you tap, drag to pan, mouse wheel to zoom, arrows or swipe for the next photo.
+const V = { list: [], i: 0, z: 1, x: 0, y: 0 };
+const vImg = $("vImg"), vStage = $("vStage");
+function vApply() { vImg.style.transform = `translate(${V.x}px, ${V.y}px) scale(${V.z})`; vStage.classList.toggle("zoomed", V.z > 1); }
+function vShow(i) {
+  V.i = (i + V.list.length) % V.list.length; V.z = 1; V.x = 0; V.y = 0;
+  const p = V.list[V.i];
+  vImg.src = safeImg(p.data); vImg.alt = p.label || "Trade photo";
+  $("vLabel").textContent = (p.label || "Photo") + "  ·  " + (V.i + 1) + " of " + V.list.length;
+  $("vPrev").classList.toggle("hidden", V.list.length < 2); $("vNext").classList.toggle("hidden", V.list.length < 2);
+  vApply();
+}
+function vOpen(list, i) { V.list = list; $("viewer").classList.remove("hidden"); document.body.style.overflow = "hidden"; vShow(i); $("vClose").focus(); }
+function vClose() { $("viewer").classList.add("hidden"); document.body.style.overflow = ""; }
+function vZoomAt(cx, cy, z) {
+  const r = vStage.getBoundingClientRect(), px = cx - r.left - r.width / 2, py = cy - r.top - r.height / 2;
+  const k = z / V.z; V.x = px - (px - V.x) * k; V.y = py - (py - V.y) * k; V.z = z;
+  if (V.z <= 1) { V.z = 1; V.x = 0; V.y = 0; }
+  vApply();
+}
+let vDown = null;
+vStage.addEventListener("pointerdown", (e) => { vDown = { x: e.clientX, y: e.clientY, ox: V.x, oy: V.y, moved: false }; vStage.setPointerCapture(e.pointerId); });
+vStage.addEventListener("pointermove", (e) => {
+  if (!vDown) return;
+  const dx = e.clientX - vDown.x, dy = e.clientY - vDown.y;
+  if (Math.abs(dx) + Math.abs(dy) > 6) vDown.moved = true;
+  if (V.z > 1) { V.x = vDown.ox + dx; V.y = vDown.oy + dy; vApply(); }
+});
+vStage.addEventListener("pointerup", (e) => {
+  if (!vDown) return;
+  const dx = e.clientX - vDown.x, moved = vDown.moved; vDown = null;
+  if (!moved) vZoomAt(e.clientX, e.clientY, V.z > 1 ? 1 : 2.5);          // tap: zoom in / out
+  else if (V.z === 1 && Math.abs(dx) > 60) vShow(V.i + (dx < 0 ? 1 : -1)); // swipe: next / previous
+});
+vStage.addEventListener("wheel", (e) => { e.preventDefault(); vZoomAt(e.clientX, e.clientY, Math.min(5, Math.max(1, V.z * (e.deltaY < 0 ? 1.2 : 1 / 1.2)))); }, { passive: false });
+$("vClose").onclick = vClose;
+$("vPrev").onclick = () => vShow(V.i - 1);
+$("vNext").onclick = () => vShow(V.i + 1);
+$("viewer").addEventListener("click", (e) => { if (e.target.id === "viewer") vClose(); });
+document.addEventListener("keydown", (e) => {
+  if ($("viewer").classList.contains("hidden")) return;
+  if (e.key === "Escape") vClose();
+  if (e.key === "ArrowRight") vShow(V.i + 1);
+  if (e.key === "ArrowLeft") vShow(V.i - 1);
+});
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-view]");
+  if (t && openPhotos[t.dataset.view]) vOpen(openPhotos[t.dataset.view], Number(t.dataset.i));
+});
 
 // ---------- CARS tab ----------
 const F = (k) => $("f-" + k);
@@ -625,7 +684,7 @@ $("qrTpl").onchange = () => localStorage.setItem("s2d_qrtpl", $("qrTpl").value);
 // QR stickers: one per car, printed and placed next to the Buyers Guide
 async function printQR(list) {
   if (!list.length) return alert("No cars to print.");
-  const { TEMPLATES } = await import("./qr-templates.js?v=22");
+  const { TEMPLATES } = await import("./qr-templates.js?v=23");
   const tpl = TEMPLATES.find((t) => t.id === $("qrTpl").value) || TEMPLATES[0];
   // Short address customers can type instead of scanning (the site's home page opens the stock number box)
   const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");

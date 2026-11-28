@@ -13,7 +13,7 @@
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
 <div class="phone">
@@ -60,11 +60,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=22") : await import("./firebase.js?v=22");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=22");
+  api = forceLocal ? await import("./local.js?v=23") : await import("./firebase.js?v=23");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=23");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=22");
+  api = await import("./local.js?v=23");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, lightWash, greeting, money, payment, safeImg, compressImage, STAGE_MSG,
@@ -493,7 +493,10 @@ app.addEventListener("change", async (e) => {
   const input = e.target;
   if (!input.dataset.shot || !input.files[0]) return;
   try {
-    shots[input.dataset.shot] = await compressImage(input.files[0]);
+    // Sharper photos so staff can zoom in, but always under the 600 KB limit the database allows
+    let pic = await compressImage(input.files[0], 1500, 0.72);
+    for (const [side, q] of [[1300, 0.62], [1100, 0.55], [900, 0.5]]) if (pic.length > 560000) pic = await compressImage(input.files[0], side, q);
+    shots[input.dataset.shot] = pic;
     render();
   } catch { alert("Couldn't use that photo. Try again."); }
 });
