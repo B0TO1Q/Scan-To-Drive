@@ -3,10 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f6f4">
+<meta name="description" content="See this car's price, value your trade and take it for a drive, right from your phone.">
+<meta property="og:title" content="Shaker's Family Ford · Scan to Drive">
+<meta property="og:description" content="See this car's price, value your trade and take it for a drive, right from your phone.">
+<meta property="og:image" content="icons/icon-512.png">
+<link rel="icon" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div class="phone">
@@ -53,11 +60,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=21") : await import("./firebase.js?v=21");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=21");
+  api = forceLocal ? await import("./local.js?v=22") : await import("./firebase.js?v=22");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=22");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=21");
+  api = await import("./local.js?v=22");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, lightWash, greeting, money, payment, safeImg, compressImage, STAGE_MSG,
@@ -87,6 +94,7 @@ if (!stock) document.getElementById("stockChip").classList.add("hidden");
 let car = null;        // the vehicle
 let S = null;          // this customer's session (live from Firebase)
 let sid = null;        // session id
+const creditReady = /^https:\/\//.test(CONFIG.creditAppUrl || "") && !/PASTE/i.test(CONFIG.creditAppUrl);
 let screen = new URLSearchParams(location.search).get("go") === "drive" ? "drive" : "car"; // stickers can open the drive screen directly    // car | trade | docs | drive
 let pickedWhen = null; // drive time picked but not sent yet
 const shots = {};      // trade photos taken on this phone: label -> preview
@@ -144,6 +152,10 @@ async function start(uid) {
     return;
   }
   car = carSnap.data();
+  // The car's photo is stored separately so pages load fast; fetch it without holding up the page
+  if (!car.photo && car.hasPhoto) {
+    getDoc(doc(db, "carPhotos", stock)).then((p) => { if (p.exists()) { car.photo = p.data().data; render(); } }).catch(() => {});
+  }
 
   // Resume this phone's session for this car, or start a new one
   const key = "s2d_" + stock;
@@ -193,7 +205,8 @@ function currentPayment() {
 // ---------- chat + call ----------
 const sheet = document.getElementById("sheet");
 const chatIn = document.getElementById("chatIn");
-if (CONFIG.dealerPhone) {
+// Only show Call when a real number is set (not the placeholder)
+if (CONFIG.dealerPhone && !/000-?0000|PASTE/i.test(CONFIG.dealerPhone)) {
   const call = document.getElementById("callBtn");
   call.href = "tel:" + CONFIG.dealerPhone.replace(/[^0-9+]/g, "");
   call.classList.remove("hidden");
@@ -390,7 +403,7 @@ function renderDocs() {
     <p class="muted" style="margin:0;line-height:1.45">Knock out the slow part now. Nothing gets signed until you're inside.</p>
     <button class="row ${d.license ? "done" : ""}" data-doc="license"><span>I have my driver's license</span><span>${d.license ? "✓" : "Tap"}</span></button>
     <button class="row ${d.insurance ? "done" : ""}" data-doc="insurance"><span>I have my insurance card</span><span>${d.insurance ? "✓" : "Tap"}</span></button>
-    <button class="row ${d.credit ? "done" : ""}" data-act="credit"><span>Start the credit application</span><span>${d.credit ? "✓ Started" : "Open"}</span></button>
+    <button class="row ${d.credit ? "done" : ""}" data-act="credit"><span>Start the credit application</span><span>${d.credit ? "✓ Started" : creditReady ? "Open" : "Ask us"}</span></button>
     <div class="small muted" style="line-height:1.45">The credit application opens in the dealership's secure system. This page never sees or stores your credit information.</div>
   `);
 }
@@ -441,6 +454,14 @@ app.addEventListener("click", async (e) => {
       await save({ offerApplied: true, payment: payment(S.price - S.down - S.offer, S.term) }, "Applied the " + money(S.offer) + " trade offer");
     }
     if (ds.act === "credit") {
+      if (!creditReady) {
+        // No credit app link set yet: ask the team in chat instead of opening a broken page
+        b.disabled = false;
+        sheet.classList.remove("hidden"); document.body.style.overflow = "hidden";
+        chatIn.value = "Hi, I'd like to start my credit application.";
+        renderChat(); fitSheet();
+        return;
+      }
       window.open(CONFIG.creditAppUrl, "_blank", "noopener");
       await save({ "docs.credit": true }, "Started the credit app (store's secure system)");
     }

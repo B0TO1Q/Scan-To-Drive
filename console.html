@@ -3,10 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d2025">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Floor">
+<link rel="manifest" href="console.webmanifest">
+<link rel="icon" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -23,8 +30,9 @@
   </div>
   <div id="lockedLogin" class="hidden" style="display:flex;flex-direction:column;gap:12px">
     <p class="cmuted" style="margin:0">Staff sign in</p>
-    <label class="field">Email<input id="email" type="email" autocomplete="username"></label>
-    <label class="field">Password<input id="pw" type="password" autocomplete="current-password"></label>
+    <label class="field" id="nameField2">Your name<input id="nameIn2" autocomplete="name"></label>
+    <label class="field" id="emailField">Email<input id="email" type="email" autocomplete="username"></label>
+    <label class="field"><span id="pwLabel">Password</span><input id="pw" type="password" autocomplete="current-password"></label>
     <button class="btn" id="signin">Sign in</button>
   </div>
   <div class="err" id="loginErr"></div>
@@ -114,11 +122,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=21") : await import("./firebase.js?v=21");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=21");
+  api = forceLocal ? await import("./local.js?v=22") : await import("./firebase.js?v=22");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=22");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=21");
+  api = await import("./local.js?v=22");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -156,6 +164,12 @@ $("title").textContent = CONFIG.dealerName + " · Floor";
 // ---------- sign in ----------
 const OPEN = !CONFIG.requireSignIn || api.LOCAL;
 $(OPEN ? "openLogin" : "lockedLogin").classList.remove("hidden");
+// One shared staff login: staff type a passcode (the shared account's password) instead of an email
+const PASSCODE = !!CONFIG.staffEmail;
+$("emailField").classList.toggle("hidden", PASSCODE);
+$("nameField2").classList.toggle("hidden", !PASSCODE);
+$("pwLabel").textContent = PASSCODE ? "Staff passcode" : "Password";
+$("nameIn2").value = localStorage.getItem("s2d_staff_name") || "";
 if (NOT_SET_UP) $("loginErr").textContent = whyFailed();
 
 onAuthStateChanged(auth, async (user) => {
@@ -179,6 +193,7 @@ onAuthStateChanged(auth, async (user) => {
     await signOut(auth); return;
   }
   me = { email, ...staff.data() };
+  if (PASSCODE) { me.name = (localStorage.getItem("s2d_staff_name") || "").trim() || me.name || "Staff"; me.email = user.uid; }
   $("who").textContent = (me.name || email) + (me.role ? " · " + me.role : "");
   show("main");
   listen();
@@ -196,8 +211,9 @@ $("nameIn").value = localStorage.getItem("s2d_staff_name") || "";
 $("nameIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("enter").click(); });
 $("signin").onclick = async () => {
   $("loginErr").textContent = "";
-  try { await signInWithEmailAndPassword(auth, $("email").value.trim(), $("pw").value); }
-  catch { $("loginErr").textContent = "Wrong email or password."; }
+  if (PASSCODE) localStorage.setItem("s2d_staff_name", $("nameIn2").value.trim());
+  try { await signInWithEmailAndPassword(auth, PASSCODE ? CONFIG.staffEmail : $("email").value.trim(), $("pw").value); }
+  catch { $("loginErr").textContent = PASSCODE ? "That passcode isn't right." : "Wrong email or password."; }
 };
 $("pw").addEventListener("keydown", (e) => { if (e.key === "Enter") $("signin").click(); });
 $("signout").onclick = () => { if (stopSim) stopSim(); localStorage.removeItem("s2d_staff_in"); OPEN ? location.reload() : signOut(auth); };
@@ -475,7 +491,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=21");
+    const d = await import("./demo.js?v=22");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -499,7 +515,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=21");
+    const d = await import("./demo.js?v=22");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -524,7 +540,11 @@ $("saveCar").onclick = async () => {
       trim: F("trim").value.trim(), color: F("color").value.trim(), miles: Number(F("miles").value) || null, price: Number(F("price").value) || 0,
       warranty: F("warranty").value, spot: F("spot").value.trim(), hidden: false, updatedAt: Date.now()
     };
-    if (F("photo").files[0]) data.photo = await compressImage(F("photo").files[0], 1200, 0.7);
+    if (F("photo").files[0]) {
+      // Photos are stored on their own so the console doesn't download every picture
+      await setDoc(doc(db, "carPhotos", stock), { data: await compressImage(F("photo").files[0], 1200, 0.7), at: Date.now() });
+      data.hasPhoto = true; data.photo = null;
+    }
     if (editing && editing !== stock) { $("carMsg").textContent = "Stock # can't change while editing. Add it as a new car."; $("saveCar").disabled = false; return; }
     await setDoc(doc(db, "cars", stock), data, { merge: true });
     $("carMsg").textContent = "Saved " + stock + ". Print its QR from the list below.";
@@ -574,7 +594,7 @@ function renderCars() {
   const list = Object.values(cars).sort((a, b) => String(a.stock).localeCompare(String(b.stock)));
   $("carRows").innerHTML = list.length ? list.map((c) => `<tr>
     <td><span class="stk">${esc(c.stock)}</span>${c.demo ? ' <span class="live demo">DEMO</span>' : ""}</td>
-    <td>${esc([c.year, c.make, c.model, c.trim].filter(Boolean).join(" "))}${c.photo ? "" : ' <span class="cmuted">· no photo</span>'}</td>
+    <td>${esc([c.year, c.make, c.model, c.trim].filter(Boolean).join(" "))}${c.photo || c.hasPhoto ? "" : ' <span class="cmuted">· no photo</span>'}</td>
     <td>${money(c.price)}</td><td>${esc(c.scans || 0)}</td><td>${esc(c.drives || 0)}</td>
     <td>${c.hidden ? '<span class="wait">Hidden</span>' : '<span class="ok">Online</span>'}</td>
     <td><div class="btns" style="flex-wrap:nowrap">
@@ -605,7 +625,7 @@ $("qrTpl").onchange = () => localStorage.setItem("s2d_qrtpl", $("qrTpl").value);
 // QR stickers: one per car, printed and placed next to the Buyers Guide
 async function printQR(list) {
   if (!list.length) return alert("No cars to print.");
-  const { TEMPLATES } = await import("./qr-templates.js?v=21");
+  const { TEMPLATES } = await import("./qr-templates.js?v=22");
   const tpl = TEMPLATES.find((t) => t.id === $("qrTpl").value) || TEMPLATES[0];
   // Short address customers can type instead of scanning (the site's home page opens the stock number box)
   const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");

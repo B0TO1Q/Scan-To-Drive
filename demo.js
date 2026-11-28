@@ -42,9 +42,9 @@ export async function seedDemo(api) {
     const { color, ...car } = c;
     await api.setDoc(api.doc(api.db, "cars", c.stock), {
       ...car, warranty: car.year >= (api.CONFIG.warrantyFromYear || 2020) ? "Dealer warranty" : "As Is",
-      spot: "Demo row", hidden: false, demo: true, scans: 0, drives: 0, updatedAt: Date.now(),
-      photo: drawPhoto([car.year, car.model].join(" "), "DEMO PHOTO", color)
+      spot: "Demo row", hidden: false, demo: true, scans: 0, drives: 0, updatedAt: Date.now(), hasPhoto: true
     }, { merge: true });
+    await api.setDoc(api.doc(api.db, "carPhotos", c.stock), { data: drawPhoto([car.year, car.model].join(" "), "DEMO PHOTO", color), at: Date.now() });
   }
 }
 
@@ -57,7 +57,10 @@ export async function clearDemo(api) {
     await api.deleteDoc(api.doc(api.db, "sessions", d.id)).catch(() => {});
   }
   const cars = await api.getDocs(api.collection(api.db, "cars"));
-  for (const d of cars.docs) if (d.data().demo) await api.deleteDoc(api.doc(api.db, "cars", d.id)).catch(() => {});
+  for (const d of cars.docs) if (d.data().demo) {
+    await api.deleteDoc(api.doc(api.db, "carPhotos", d.id)).catch(() => {});
+    await api.deleteDoc(api.doc(api.db, "cars", d.id)).catch(() => {});
+  }
 }
 
 // Pretend shoppers. Runs only while the console that turned Demo mode on stays open.

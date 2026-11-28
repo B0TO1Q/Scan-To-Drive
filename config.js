@@ -45,6 +45,11 @@ export const CONFIG = {
   // If you change this, also change openMode() at the top of firestore.rules to match.
   requireSignIn: false,
 
+  // Optional: one shared staff login. Make one user in Firebase (Authentication > Users),
+  // e.g. staff@shakers-floor.app, put that email here, and staff just type its password
+  // as a "passcode". Leave "" to have each person sign in with their own email.
+  staffEmail: "",
+
   // Paste your Firebase web app settings here (README step 1).
   // These are safe to be public; the security comes from firestore.rules.
   firebase: {
