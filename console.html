@@ -6,12 +6,12 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
 <!-- The view out the showroom windows: sky follows the real sun -->
-<div id="sky" aria-hidden="true"><div class="sky-sun"></div><div class="sky-haze"></div><div class="sky-ground"></div><div class="sky-frame"></div></div>
+<div id="sky" aria-hidden="true"><div class="sky-sun"></div><div class="sky-hills"></div><div class="sky-haze"></div><div class="sky-sign"><i></i><b></b></div><div class="sky-ground"></div><div class="sky-frame"></div></div>
 
 <!-- Sign in -->
 <div id="login" class="login hidden">
@@ -103,11 +103,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=16") : await import("./firebase.js?v=16");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=16");
+  api = forceLocal ? await import("./local.js?v=17") : await import("./firebase.js?v=17");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=17");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=16");
+  api = await import("./local.js?v=17");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -462,7 +462,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=16");
+    const d = await import("./demo.js?v=17");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -486,7 +486,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=16");
+    const d = await import("./demo.js?v=17");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);

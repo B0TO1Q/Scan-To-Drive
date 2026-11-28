@@ -229,19 +229,29 @@ th { color: var(--dark-muted); font-weight: 500; font-size: 13px; }
   transition: background 3s linear; }
 #sky .sky-sun { position: absolute; left: var(--sun-x); top: var(--sun-y); width: 90vmax; height: 90vmax; transform: translate(-50%, -50%);
   background: radial-gradient(circle, var(--sun) 0%, transparent 55%); opacity: var(--sun-a); filter: blur(30px); transition: all 3s linear; }
-/* distant lot, trees and cars, softly out of focus through the glass */
-#sky .sky-haze { position: absolute; left: -5%; right: -5%; bottom: 8%; height: 22%; filter: blur(18px); opacity: .55;
+/* wooded hills past the road, then the lot, all softly out of focus through the glass */
+#sky .sky-hills { position: absolute; left: -10%; right: -10%; bottom: 14%; height: 26%; filter: blur(14px); opacity: .6;
   background:
-    radial-gradient(40% 70% at 12% 100%, rgba(30,34,40,.85), transparent 70%),
-    radial-gradient(30% 60% at 38% 100%, rgba(30,34,40,.7), transparent 70%),
-    radial-gradient(45% 80% at 70% 100%, rgba(30,34,40,.8), transparent 70%),
-    radial-gradient(30% 55% at 95% 100%, rgba(30,34,40,.75), transparent 70%); }
+    radial-gradient(60% 100% at 18% 100%, rgba(38,48,40,.9), transparent 70%),
+    radial-gradient(50% 85% at 55% 100%, rgba(42,52,44,.75), transparent 70%),
+    radial-gradient(55% 110% at 92% 100%, rgba(36,46,38,.9), transparent 70%); }
+#sky .sky-haze { position: absolute; left: -5%; right: -5%; bottom: 9%; height: 12%; filter: blur(12px); opacity: .55;
+  background:
+    radial-gradient(14% 60% at 10% 100%, rgba(30,34,40,.9), transparent 70%),
+    radial-gradient(12% 55% at 28% 100%, rgba(200,205,210,.35), transparent 70%),
+    radial-gradient(14% 60% at 47% 100%, rgba(30,34,40,.85), transparent 70%),
+    radial-gradient(12% 55% at 66% 100%, rgba(30,34,40,.8), transparent 70%),
+    radial-gradient(13% 60% at 85% 100%, rgba(210,212,215,.3), transparent 70%); }
+/* the Ford oval out front on its tall pole */
+#sky .sky-sign { position: absolute; left: 62%; bottom: 10%; width: 9vmin; height: 52%; filter: blur(7px); opacity: .7; }
+#sky .sky-sign i { position: absolute; left: 50%; bottom: 0; width: 1.6vmin; height: calc(100% - 5vmin); transform: translateX(-50%); background: rgba(28,31,36,.9); }
+#sky .sky-sign b { position: absolute; left: 50%; top: 0; width: 16vmin; height: 9vmin; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(40,70,140,.8), rgba(28,31,36,.95)); }
 #sky .sky-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 12%; background: linear-gradient(180deg, rgba(40,43,48,.75), rgba(25,27,31,.95)); filter: blur(10px); transform: scaleX(1.1); }
-/* the big panes: soft vertical mullions and a transom */
-#sky .sky-frame { position: absolute; inset: -20px; filter: blur(5px); opacity: .55;
+/* the showroom curtain wall: long horizontal bands, narrow vertical panes */
+#sky .sky-frame { position: absolute; inset: -20px; filter: blur(4px); opacity: .38;
   background:
-    linear-gradient(180deg, transparent 0 18%, rgba(18,20,24,.85) 18% calc(18% + 10px), transparent calc(18% + 10px)),
-    repeating-linear-gradient(90deg, transparent 0 calc(25% - 12px), rgba(18,20,24,.9) calc(25% - 12px) 25%); }
+    repeating-linear-gradient(180deg, transparent 0 calc(19% - 7px), rgba(210,214,220,.55) calc(19% - 7px) 19%),
+    repeating-linear-gradient(90deg, transparent 0 calc(11% - 4px), rgba(18,20,24,.75) calc(11% - 4px) 11%); }
 /* night: everything dims, a few warm lot lights */
 #sky::after { content: ""; position: absolute; inset: 0; background: radial-gradient(30% 12% at 20% 86%, rgba(255,190,120,.35), transparent),
   radial-gradient(25% 10% at 75% 88%, rgba(255,190,120,.3), transparent), rgba(10,12,18,.35); opacity: var(--night); filter: blur(8px); transition: opacity 3s linear; }
