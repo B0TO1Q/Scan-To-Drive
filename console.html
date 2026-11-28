@@ -6,7 +6,7 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Permanent+Marker&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="stylesheet" href="style.css?v=13">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -101,11 +101,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=11") : await import("./firebase.js?v=11");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=11");
+  api = forceLocal ? await import("./local.js?v=13") : await import("./firebase.js?v=13");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=13");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=11");
+  api = await import("./local.js?v=13");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -132,6 +132,8 @@ let lotSpots = {};           // STOCK -> spot name, live from the Lot Map
 let editing = null;          // stock being edited
 let unsubs = [];
 const seenDrives = new Set();
+const seenUpdate = {};       // sid -> last updatedAt shown
+const pulseUntil = {};       // sid -> glow end time
 const lastMsgSeen = {};       // sid -> last message time we've beeped for
 let firstLoad = true;
 const openPhotos = {};       // sid -> [photos]
@@ -259,11 +261,19 @@ function renderLive() {
   const typing = {};
   document.querySelectorAll('[id^="offer-"], [id^="msg-"]').forEach((i) => { if (i.value) typing[i.id] = i.value; });
   const focused = document.activeElement?.id;
+  // Cards that just changed get a short glow so staff can see where the action is
+  const now = Date.now(), fresh = new Set();
+  sessions.forEach((s) => {
+    const u = s.updatedAt?.toMillis?.() || 0;
+    if (seenUpdate[s.id] !== undefined && seenUpdate[s.id] !== u) pulseUntil[s.id] = now + 1500;
+    seenUpdate[s.id] = u;
+    if ((pulseUntil[s.id] || 0) > now) fresh.add(s.id);
+  });
   $("liveList").innerHTML = sessions.map((s) => {
     const c = checks(s), done = c.filter((x) => x[1]).length;
     const log = (s.log || []).slice(-5).reverse();
     const photos = openPhotos[s.id];
-    return `<div class="card">
+    return `<div class="card ${fresh.has(s.id) ? "pulse" : ""}" data-sid="${esc(s.id)}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <h3>${esc(s.carTitle)}</h3><span class="live ${s.demo ? "demo" : ""}">${s.demo ? "DEMO" : "LIVE"}</span>
       </div>
@@ -390,7 +400,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=11");
+    const d = await import("./demo.js?v=13");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -414,7 +424,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=11");
+    const d = await import("./demo.js?v=13");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
