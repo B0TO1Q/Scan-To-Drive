@@ -247,11 +247,6 @@ th { color: var(--dark-muted); font-weight: 500; font-size: 13px; }
 #sky .sky-sign i { position: absolute; left: 50%; bottom: 0; width: 1.6vmin; height: calc(100% - 5vmin); transform: translateX(-50%); background: rgba(28,31,36,.9); }
 #sky .sky-sign b { position: absolute; left: 50%; top: 0; width: 16vmin; height: 9vmin; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(closest-side, rgba(40,70,140,.8), rgba(28,31,36,.95)); }
 #sky .sky-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 12%; background: linear-gradient(180deg, rgba(40,43,48,.75), rgba(25,27,31,.95)); filter: blur(10px); transform: scaleX(1.1); }
-/* the showroom curtain wall: long horizontal bands, narrow vertical panes */
-#sky .sky-frame { position: absolute; inset: -20px; filter: blur(4px); opacity: .38;
-  background:
-    repeating-linear-gradient(180deg, transparent 0 calc(19% - 7px), rgba(210,214,220,.55) calc(19% - 7px) 19%),
-    repeating-linear-gradient(90deg, transparent 0 calc(11% - 4px), rgba(18,20,24,.75) calc(11% - 4px) 11%); }
 /* night: everything dims, a few warm lot lights */
 #sky::after { content: ""; position: absolute; inset: 0; background: radial-gradient(30% 12% at 20% 86%, rgba(255,190,120,.35), transparent),
   radial-gradient(25% 10% at 75% 88%, rgba(255,190,120,.3), transparent), rgba(10,12,18,.35); opacity: var(--night); filter: blur(8px); transition: opacity 3s linear; }
