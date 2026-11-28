@@ -6,7 +6,7 @@
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <div class="phone">
@@ -53,11 +53,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=20") : await import("./firebase.js?v=20");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=20");
+  api = forceLocal ? await import("./local.js?v=21") : await import("./firebase.js?v=21");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=21");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=20");
+  api = await import("./local.js?v=21");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, lightWash, greeting, money, payment, safeImg, compressImage, STAGE_MSG,

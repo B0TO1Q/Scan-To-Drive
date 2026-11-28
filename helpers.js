@@ -1,5 +1,5 @@
 // Shared helpers used by both the Firebase and offline-demo versions. You shouldn't need to edit this file.
-import { CONFIG } from "./config.js?v=20";
+import { CONFIG } from "./config.js?v=21";
 export { CONFIG };
 
 // Plain-English reason when Firebase won't connect

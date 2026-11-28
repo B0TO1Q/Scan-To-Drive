@@ -6,7 +6,7 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
@@ -114,11 +114,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=20") : await import("./firebase.js?v=20");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=20");
+  api = forceLocal ? await import("./local.js?v=21") : await import("./firebase.js?v=21");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=21");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=20");
+  api = await import("./local.js?v=21");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -368,11 +368,13 @@ document.addEventListener("click", async (e) => {
     if (d.reply) {
       const box = $("msg-" + s.id), text = box.value.trim().slice(0, 500);
       if (!text) { b.disabled = false; return; }
-      await staffSave(s.id, {
-        chat: arrayUnion({ t: Date.now(), from: "staff", name: me.name || "Staff", text }),
-        lastMsgFrom: "staff", lastMsgAt: Date.now()
-      });
-      box.value = "";
+      box.value = "";   // clear first: the screen redraws as soon as it saves
+      try {
+        await staffSave(s.id, {
+          chat: arrayUnion({ t: Date.now(), from: "staff", name: me.name || "Staff", text }),
+          lastMsgFrom: "staff", lastMsgAt: Date.now()
+        });
+      } catch (err) { const again = $("msg-" + s.id); if (again && !again.value) again.value = text; throw err; }
     }
     if (d.offer) {
       const amt = Math.round(Number($("offer-" + s.id).value));
@@ -473,7 +475,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=20");
+    const d = await import("./demo.js?v=21");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -497,7 +499,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=20");
+    const d = await import("./demo.js?v=21");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);
@@ -603,7 +605,7 @@ $("qrTpl").onchange = () => localStorage.setItem("s2d_qrtpl", $("qrTpl").value);
 // QR stickers: one per car, printed and placed next to the Buyers Guide
 async function printQR(list) {
   if (!list.length) return alert("No cars to print.");
-  const { TEMPLATES } = await import("./qr-templates.js?v=20");
+  const { TEMPLATES } = await import("./qr-templates.js?v=21");
   const tpl = TEMPLATES.find((t) => t.id === $("qrTpl").value) || TEMPLATES[0];
   // Short address customers can type instead of scanning (the site's home page opens the stock number box)
   const home = new URL("./", location.href).href.replace(/^https?:\/\//, "").replace(/\/$/, "");
