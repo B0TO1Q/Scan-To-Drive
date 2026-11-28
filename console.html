@@ -6,10 +6,12 @@
 <title>Scan to Drive · Floor Console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head>
 <body class="console">
+<!-- The view out the showroom windows: sky follows the real sun -->
+<div id="sky" aria-hidden="true"><div class="sky-sun"></div><div class="sky-haze"></div><div class="sky-ground"></div><div class="sky-frame"></div></div>
 
 <!-- Sign in -->
 <div id="login" class="login hidden">
@@ -37,7 +39,7 @@
       <button class="tab" data-tab="porter">Test drives <span id="nPorter"></span></button>
       <button class="tab" data-tab="cars">Cars &amp; QR codes</button>
     </div>
-    <div class="btns"><span class="cmuted" id="who"></span><button class="btn ghost" id="demoBtn">Demo mode: Off</button><button class="btn ghost" id="signout">Sign out</button></div>
+    <div class="btns"><span class="cmuted" id="who"></span><button class="btn ghost" id="lightBtn" title="Change the window light">Light: Live</button><button class="btn ghost" id="demoBtn">Demo mode: Off</button><button class="btn ghost" id="signout">Sign out</button></div>
   </div>
   <div class="cwrap">
     <section id="tab-live"><div class="grid" id="liveList"></div></section>
@@ -101,11 +103,11 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=15") : await import("./firebase.js?v=15");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=15");
+  api = forceLocal ? await import("./local.js?v=16") : await import("./firebase.js?v=16");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=16");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=15");
+  api = await import("./local.js?v=16");
 }
 const {
   CONFIG, auth, db, esc, whyFailed, NOT_SET_UP, money, safeImg, compressImage, timeAgo, clock, STAGES,
@@ -386,6 +388,66 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---------- WINDOW LIGHT ----------
+// Works out where the sun is over the store right now and paints the sky to match,
+// as if you're looking out the showroom glass. Updates every minute.
+const SKY = [ // sun altitude (deg) -> top, middle, bottom sky colors, glow color, glow strength
+  [-18, "#0b1120", "#121a2c", "#1a2236", "#3a4466", 0.0],
+  [-10, "#141d36", "#28345a", "#4a4f72", "#7a6f9a", 0.15],
+  [-4,  "#232a4f", "#5a4f78", "#c27a6e", "#f0a070", 0.45],
+  [1,   "#2f3866", "#9a6178", "#f09a5e", "#ffb46a", 0.85],
+  [6,   "#4d6590", "#c98a74", "#f6c27e", "#ffcf86", 0.8],
+  [14,  "#6f8fb8", "#b7b4b4", "#f2d3a2", "#ffe2b0", 0.55],
+  [30,  "#88aad0", "#b9cde0", "#e6ecf0", "#fff4dc", 0.35],
+  [60,  "#7fa6d2", "#b3cde6", "#eaf0f4", "#ffffff", 0.25]
+];
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => { const x = hex(a), y = hex(b); return "rgb(" + x.map((v, i) => Math.round(v + (y[i] - v) * t)).join(",") + ")"; };
+function sunNow(date, lat, lon) {
+  const r = Math.PI / 180, d = (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = (23.439 - 0.00000036 * d) * r;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+  const H = ((gmst * 15 + lon) * r) - ra, la = lat * r;
+  const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(la) - Math.tan(dec) * Math.cos(la));
+  return { alt: alt / r, az: ((az / r) + 180 + 360) % 360 };
+}
+const LIGHT_MODES = ["Live", "Golden hour", "Plain"];
+let lightMode = localStorage.getItem("s2d_light") || "Live";
+function paintSky() {
+  const sky = $("sky");
+  document.body.classList.toggle("plain", lightMode === "Plain");
+  $("lightBtn").textContent = "Light: " + lightMode;
+  if (lightMode === "Plain") return;
+  const st = CONFIG.store || { lat: 41.585, lon: -73.093, windowFacing: 200 };
+  let { alt, az } = sunNow(new Date(), st.lat, st.lon);
+  if (lightMode === "Golden hour") { alt = 4; az = (st.windowFacing + 25) % 360; }
+  let i = 0; while (i < SKY.length - 2 && alt > SKY[i + 1][0]) i++;
+  const A = SKY[i], B = SKY[i + 1], t = Math.max(0, Math.min(1, (alt - A[0]) / (B[0] - A[0])));
+  const s = sky.style;
+  s.setProperty("--sky-top", mix(A[1], B[1], t));
+  s.setProperty("--sky-mid", mix(A[2], B[2], t));
+  s.setProperty("--sky-low", mix(A[3], B[3], t));
+  s.setProperty("--sun", mix(A[4], B[4], t));
+  // Where the sun sits in the window: left/right from the way the glass faces, up/down from its height
+  const rel = ((az - st.windowFacing + 540) % 360) - 180;            // -180..180, 0 = straight out the window
+  const facing = Math.max(0, 1 - Math.abs(rel) / 110);                // fades when the sun is behind the building
+  const strength = (A[5] + (B[5] - A[5]) * t) * (0.35 + 0.65 * facing) * (alt > -6 ? 1 : 0.4);
+  s.setProperty("--sun-x", (50 + Math.max(-70, Math.min(70, rel / 75 * 50))) + "%");
+  s.setProperty("--sun-y", (88 - Math.max(-8, Math.min(55, alt)) * 1.3) + "%");
+  s.setProperty("--sun-a", strength.toFixed(2));
+  s.setProperty("--night", Math.max(0, Math.min(1, (-alt - 2) / 10)).toFixed(2));
+}
+$("lightBtn").onclick = () => {
+  lightMode = LIGHT_MODES[(LIGHT_MODES.indexOf(lightMode) + 1) % LIGHT_MODES.length];
+  localStorage.setItem("s2d_light", lightMode);
+  paintSky();
+};
+paintSky();
+setInterval(paintSky, 60000);
+
 // ---------- DEMO MODE ----------
 // Adds sample cars + pretend shoppers (all tagged DEMO). Turning it off removes them all.
 let stopSim = null;
@@ -400,7 +462,7 @@ async function setDemo(on) {
   if (demoBusy) return;
   demoBusy = true; renderDemoBtn();
   try {
-    const d = await import("./demo.js?v=15");
+    const d = await import("./demo.js?v=16");
     if (on) {
       await d.seedDemo(api);
       localStorage.setItem("s2d_demo", "1");
@@ -424,7 +486,7 @@ let demoChecked = false;
 async function checkDemoOnStart() {
   if (demoChecked) return; demoChecked = true;
   if (localStorage.getItem("s2d_demo") === "1") {
-    const d = await import("./demo.js?v=15");
+    const d = await import("./demo.js?v=16");
     stopSim = d.startSim(api);
   } else if (api.LOCAL && !Object.keys(cars).length) {
     setDemo(true);

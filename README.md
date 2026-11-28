@@ -117,6 +117,10 @@ The Lot Map (`Shakers-Lot` repo, same GitHub account) uses this same Firebase pr
 - Pull inventory and prices from **vAuto** instead of typing them in
 - Push finished leads into **VinSolutions**
 
+## Console window light
+The console background is a soft, blurred view out the showroom glass. The sky follows the **real sun over the store**: dawn, daylight, golden hour, sunset, blue hour and night, updated every minute. Tap **Light** in the top bar to switch between **Live**, **Golden hour** (always) and **Plain** (solid dark). The setting is remembered on each device.
+- `store` in `config.js` holds the store's location and which way the big windows face (`windowFacing`: 0 north, 90 east, 180 south, 270 west). If the sunset glow sits on the wrong side, change `windowFacing`.
+
 ## Changing things
 - **After editing any file, phones may show the old version for up to 10 minutes** (GitHub caching). If you change the code (not just `config.js`), bump the `?v=` number in the `./firebase.js?v=` and `./config.js?v=` lines in `car.html`, `console.html` and `firebase.js` so everyone gets the new files right away.
 - **Colors:** the top of `style.css`

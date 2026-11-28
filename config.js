@@ -30,6 +30,11 @@ export const CONFIG = {
   lotId: "ford",
   lotMapUrl: "../Shakers-Lot/",
 
+  // Console "window light": where the store is and which way the big showroom
+  // windows face (degrees: 0 = north, 90 = east, 180 = south, 270 = west).
+  // Change windowFacing if the sunset glow shows up on the wrong side.
+  store: { lat: 41.585, lon: -73.093, windowFacing: 200 },
+
   // Store warranty rule: this model year and newer = dealer warranty,
   // older = As Is. (Pre-fills the "Add car" form; you can change it per car.)
   warrantyFromYear: 2020,
