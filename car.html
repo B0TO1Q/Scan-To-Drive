@@ -6,7 +6,7 @@
 <title>Scan to Drive</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <div class="phone">
@@ -53,18 +53,21 @@ setTimeout(function () {
 const forceLocal = new URLSearchParams(location.search).has("demo");
 let api;
 try {
-  api = forceLocal ? await import("./local.js?v=18") : await import("./firebase.js?v=18");
-  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=18");
+  api = forceLocal ? await import("./local.js?v=19") : await import("./firebase.js?v=19");
+  if (!api.LOCAL && api.NOT_SET_UP) api = await import("./local.js?v=19");
 } catch (e) {
   console.warn("Firebase unavailable, using the offline demo", e);
-  api = await import("./local.js?v=18");
+  api = await import("./local.js?v=19");
 }
 const {
-  CONFIG, auth, db, esc, whyFailed, money, payment, safeImg, compressImage, STAGE_MSG,
+  CONFIG, auth, db, esc, whyFailed, lightWash, greeting, money, payment, safeImg, compressImage, STAGE_MSG,
   signInAnonymously, onAuthStateChanged,
   doc, collection, getDoc, addDoc, updateDoc, onSnapshot, serverTimestamp, increment, arrayUnion
 } = api;
 window.__s2dReady = true;
+// Same sky as the showroom console: a faint wash of today's light at the top of the page
+const paintWash = () => document.documentElement.style.setProperty("--wash", lightWash());
+paintWash(); setInterval(paintWash, 60000);
 const withDemo = (href) => api.LOCAL ? href + (href.includes("?") ? "&" : "?") + "demo=1" : href;
 if (api.LOCAL) {
   const bar = document.createElement("div");
@@ -96,7 +99,8 @@ function msg(html) { app.innerHTML = html; }
 // ---------- "type a stock number" box (for anyone who doesn't use QR codes) ----------
 function findForm(note) {
   msg(`
-    <h1 class="cartitle" style="font-size:48px">Find your car</h1>
+    <div class="greet">${greeting()}</div>
+    <h1 class="cartitle" style="font-size:48px;margin-top:0">Find your car</h1>
     <p class="muted" style="margin:0;line-height:1.45">Enter the stock number from the sticker on the car's window.</p>
     ${note ? `<div class="box" style="border-color:#f0b4b4;background:#fff5f5"><div>${note}</div></div>` : ""}
     <form id="find" style="display:flex;flex-direction:column;gap:18px;margin-top:6px">
@@ -286,6 +290,7 @@ function renderCar() {
   const tradeTag = S.offer ? "Offer: " + money(S.offer) : S.tradeStatus === "sent" ? "With appraiser" : "2 min";
   const photo = safeImg(car.photo);
   msg(`
+    <div class="greet">${greeting()}</div>
     <div class="herowrap">
       ${photo ? `<img class="hero" src="${photo}" alt="${esc(title())}">` : `<div class="hero" role="img" aria-label="Photo coming soon"></div>`}
     </div>

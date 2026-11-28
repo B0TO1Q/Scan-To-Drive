@@ -1,5 +1,5 @@
 // Shared helpers used by both the Firebase and offline-demo versions. You shouldn't need to edit this file.
-import { CONFIG } from "./config.js?v=18";
+import { CONFIG } from "./config.js?v=19";
 export { CONFIG };
 
 // Plain-English reason when Firebase won't connect
@@ -80,3 +80,34 @@ export const STAGE_MSG = [
   "Gassed and warming up for you.",
   "It's out front. Head to the main door."
 ];
+
+// Where the sun is over the store right now (altitude and compass direction, in degrees)
+export function sunNow(date, lat, lon) {
+  const r = Math.PI / 180, d = (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * r, e = (23.439 - 0.00000036 * d) * r;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+  const H = ((gmst * 15 + lon) * r) - ra, la = lat * r;
+  const alt = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(la) - Math.tan(dec) * Math.cos(la));
+  return { alt: alt / r, az: ((az / r) + 180 + 360) % 360 };
+}
+
+// A faint wash of the current light for the top of the customer page
+const WASH = [ // sun altitude -> [r, g, b, opacity]
+  [-18, [44, 56, 92, 0.16]], [-6, [96, 92, 150, 0.16]], [-1, [214, 140, 120, 0.2]],
+  [4, [244, 170, 100, 0.24]], [12, [240, 196, 140, 0.18]], [25, [160, 192, 224, 0.16]], [60, [150, 186, 222, 0.14]]
+];
+export function lightWash(date = new Date()) {
+  const st = CONFIG.store || { lat: 41.585, lon: -73.093 };
+  const { alt } = sunNow(date, st.lat, st.lon);
+  let i = 0; while (i < WASH.length - 2 && alt > WASH[i + 1][0]) i++;
+  const [a0, A] = WASH[i], [a1, B] = WASH[i + 1], t = Math.max(0, Math.min(1, (alt - a0) / (a1 - a0)));
+  const c = A.map((v, k) => v + (B[k] - v) * t);
+  return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${c[3].toFixed(3)})`;
+}
+export function greeting(date = new Date()) {
+  const h = date.getHours();
+  return h >= 4 && h < 12 ? "Good morning." : h >= 12 && h < 17 ? "Good afternoon." : "Good evening.";
+}

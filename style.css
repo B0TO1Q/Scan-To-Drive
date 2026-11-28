@@ -261,3 +261,8 @@ th { color: var(--dark-muted); font-weight: 500; font-size: 13px; }
 .console:not(.plain) .login { background: rgba(30,33,39,.6); border-radius: 12px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
 .console.plain #sky { display: none; }
 @media (prefers-reduced-motion: reduce) { #sky, #sky * { transition: none !important; } }
+
+/* ---------- Customer: today's light ---------- */
+.phone { background: linear-gradient(180deg, var(--wash, transparent) 0, rgba(246,246,244,0) 300px) no-repeat, var(--concrete); }
+.top { background: rgba(246,246,244,.45); border-bottom-color: rgba(28,31,36,.06); }
+.greet { padding-top: 26px; margin-bottom: -6px; font-size: 22px; font-weight: 300; letter-spacing: -.01em; color: var(--ink); }
